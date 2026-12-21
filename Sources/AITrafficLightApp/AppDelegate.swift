@@ -1,5 +1,6 @@
 import AITrafficLightCore
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import QuartzCore
 import SwiftUI
@@ -13,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var globalClickMonitor: Any?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
+    private var espTakeoverHotKeyRef: EventHotKeyRef?
+    private var espHotKeyHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
 
     private var isPinnedOpen = false
@@ -51,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         applyPanelLayout(immediate: true)
         installMouseTrackingMonitors()
+        registerESP32TakeoverHotKey()
         coordinator.start()
         coordinator.handleFrontmostAppChanged()
         islandPanel.orderFrontRegardless()
@@ -200,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func syncPerimeterOverlay(display: Bool = true) {
         _ = display
-        // Minimalist in-notch design: CaiYu animates purely inside the notch/card box
+        // Minimalist in-notch design: CaiYu appears purely inside the notch/card box as an Easter Egg
         // and never drops downward over browser tabs or window titlebars.
         perimeterOverlayPanel?.orderOut(nil)
     }
@@ -310,6 +314,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let bridge = coordinator.hardwareBridge
         let espMenuItem = NSMenuItem(title: bridge.menuStatusTitle, action: nil, keyEquivalent: "")
         let espSubmenu = NSMenu()
+        if let targetLabel = bridge.takeoverTargetLabel {
+            let takeoverTitle: String
+            if let owner = bridge.standbyOwnerName, !owner.isEmpty {
+                takeoverTitle = "⚡️ 一键抢回控制权（\(targetLabel) · 原由 \(owner) 占用）"
+            } else if !bridge.isEnabled {
+                takeoverTitle = "⚡️ 一键接管副屏（\(targetLabel)）"
+            } else {
+                takeoverTitle = "⚡️ 强制接管 / 切回本机（\(targetLabel)）"
+            }
+            let takeoverItem = NSMenuItem(
+                title: takeoverTitle,
+                action: #selector(takeoverESP32Action),
+                keyEquivalent: "e"
+            )
+            takeoverItem.keyEquivalentModifierMask = [.control, .option]
+            takeoverItem.target = self
+            espSubmenu.addItem(takeoverItem)
+            espSubmenu.addItem(NSMenuItem.separator())
+        }
         let espEnableItem = NSMenuItem(
             title: bridge.isEnabled ? "✓ 开启 ESP32 桌面副屏联动" : "开启 ESP32 桌面副屏联动",
             action: #selector(toggleESP32BridgeAction),
@@ -328,16 +351,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         espSubmenu.addItem(NSMenuItem.separator())
 
-        if !bridge.discoveredDevices.isEmpty {
-            let header = NSMenuItem(title: "局域网发现的小电视（点击绑定）：", action: nil, keyEquivalent: "")
+        if bridge.discoveredDevices.isEmpty {
+            let noneItem = NSMenuItem(title: "未发现局域网设备（自动搜索中，或下方手动填 IP）", action: nil, keyEquivalent: "")
+            noneItem.isEnabled = false
+            espSubmenu.addItem(noneItem)
+        } else {
+            let header = NSMenuItem(title: "局域网发现的副屏设备（点击绑定）：", action: nil, keyEquivalent: "")
             header.isEnabled = false
             espSubmenu.addItem(header)
             for dev in bridge.discoveredDevices {
                 let isBound = !bridge.boundDeviceID.isEmpty &&
                     dev.id.caseInsensitiveCompare(bridge.boundDeviceID) == .orderedSame
                 let mark = isBound ? "✓ " : "   "
+                let lockMark = dev.pairRequired ? " 🔐" : ""
                 let item = NSMenuItem(
-                    title: "\(mark)\(dev.name)（\(dev.host)）",
+                    title: "\(mark)\(dev.name)（\(dev.host) · \(dev.boardShortLabel)）\(lockMark)",
                     action: #selector(selectDiscoveredESP32Action(_:)),
                     keyEquivalent: ""
                 )
@@ -345,23 +373,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.representedObject = dev
                 espSubmenu.addItem(item)
             }
-            espSubmenu.addItem(NSMenuItem.separator())
         }
 
-        let pairHint = bridge.hasValidPairCode
-            ? "绑定/修改地址与配对码（当前：\(bridge.consoleHostDisplay)）..."
-            : "输入小电视地址与 4 位配对码..."
+        let espRefreshItem = NSMenuItem(title: "刷新局域网设备列表", action: #selector(refreshESP32DevicesAction), keyEquivalent: "")
+        espRefreshItem.target = self
+        espSubmenu.addItem(espRefreshItem)
+
+        let usbPorts = ESP32HardwareBridge.candidateUSBSerialPorts()
+        let espUSBProvisionTitle = usbPorts.isEmpty
+            ? "🔌 通过 USB 串口给新硬件配网 & 绑定..."
+            : "🔌 通过 USB 串口配网 & 绑定（已检测到 \(usbPorts.count) 个设备）..."
+        let espUSBProvisionItem = NSMenuItem(
+            title: espUSBProvisionTitle,
+            action: #selector(provisionESP32OverUSBAction),
+            keyEquivalent: ""
+        )
+        espUSBProvisionItem.target = self
+        espSubmenu.addItem(espUSBProvisionItem)
+
+        espSubmenu.addItem(NSMenuItem.separator())
+
+        let pinDisplay = bridge.pairCode.isEmpty ? "未设置" : bridge.pairCode
+        let pinPrefix = bridge.pairRejected ? "⚠️ " : "🔐 "
         let espPairItem = NSMenuItem(
-            title: pairHint,
+            title: "\(pinPrefix)绑定地址与配对码（\(bridge.consoleHostDisplay) · \(pinDisplay)）...",
             action: #selector(configureESP32PairingAction),
             keyEquivalent: ""
         )
         espPairItem.target = self
         espSubmenu.addItem(espPairItem)
 
+        let espRenameItem = NSMenuItem(
+            title: "修改板子设备名（\(bridge.effectiveDeviceLabel)）...",
+            action: #selector(renameESP32DeviceAction),
+            keyEquivalent: ""
+        )
+        espRenameItem.target = self
+        espRenameItem.isEnabled = (bridge.effectiveHost != nil)
+        espSubmenu.addItem(espRenameItem)
+
+        if !bridge.savedDevices.isEmpty {
+            let savedHeader = NSMenuItem(title: "⚡ 快捷切换已配对设备（免重输配对码）：", action: nil, keyEquivalent: "")
+            savedHeader.isEnabled = false
+            espSubmenu.addItem(savedHeader)
+            for saved in bridge.savedDevices {
+                let isCurrent = bridge.isEnabled && !bridge.boundDeviceID.isEmpty &&
+                    saved.id.caseInsensitiveCompare(bridge.boundDeviceID) == .orderedSame
+                let mark = isCurrent ? "✓ " : "   "
+                let hostText = saved.host.isEmpty ? "自动发现" : saved.host
+                let item = NSMenuItem(
+                    title: "\(mark)\(saved.name)（\(hostText) · \(saved.boardShortLabel)）",
+                    action: #selector(quickSwitchSavedESP32Action(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.representedObject = saved
+                espSubmenu.addItem(item)
+            }
+            espSubmenu.addItem(NSMenuItem.separator())
+        }
+
+        if bridge.isEnabled && (bridge.hasValidPairCode || !bridge.boundDeviceID.isEmpty || !bridge.customHost.isEmpty) {
+            let releaseItem = NSMenuItem(
+                title: "⏸ 暂离 / 释放副屏给其他电脑（保留配对码）",
+                action: #selector(releaseESP32ForOtherComputerAction),
+                keyEquivalent: ""
+            )
+            releaseItem.target = self
+            espSubmenu.addItem(releaseItem)
+        }
+
         if bridge.hasValidPairCode || !bridge.boundDeviceID.isEmpty || !bridge.customHost.isEmpty {
             let unbindItem = NSMenuItem(
-                title: "解绑当前小电视（换设备 / 换人用）",
+                title: "解绑当前副屏（换设备 / 换人用）",
                 action: #selector(unbindESP32Action),
                 keyEquivalent: ""
             )
@@ -386,26 +470,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         espMenuItem.submenu = espSubmenu
         menu.addItem(espMenuItem)
-
-        // Companion display mode submenu (default: 高调人像常驻)
-        let modeMenuItem = NSMenuItem(
-            title: "显示形象：\(coordinator.displayMode.label)",
-            action: nil,
-            keyEquivalent: ""
-        )
-        let modeSubmenu = NSMenu()
-        for mode in CompanionDisplayMode.allCases {
-            let entry = NSMenuItem(
-                title: coordinator.displayMode == mode ? "✓ \(mode.menuTitle)" : mode.menuTitle,
-                action: #selector(selectDisplayModeAction(_:)),
-                keyEquivalent: ""
-            )
-            entry.target = self
-            entry.representedObject = mode.rawValue
-            modeSubmenu.addItem(entry)
-        }
-        modeMenuItem.submenu = modeSubmenu
-        menu.addItem(modeMenuItem)
 
         // Showcase animation preview submenu
         let previewLabel: String
@@ -619,15 +683,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard let self else { return }
                 self.updateStatusBarIcon()
                 self.syncPerimeterOverlay(display: true)
-            }
-            .store(in: &cancellables)
-
-        coordinator.$displayMode
-            .removeDuplicates()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.updateStatusBarIcon()
             }
             .store(in: &cancellables)
 
@@ -1207,75 +1262,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Status Bar Icon
 
-    private lazy var menuBarTakeawayCupIcon: NSImage = {
+    private lazy var menuBarMacBookIcon: NSImage = {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: false) { _ in
             NSColor.black.setFill()
-            NSColor.black.setStroke()
 
-            // 1. Minimalist tilted straw emerging from dome lid
-            let straw = NSBezierPath()
-            straw.lineWidth = 1.65
-            straw.lineCapStyle = .round
-            straw.move(to: NSPoint(x: 9.0, y: 12.6))
-            straw.line(to: NSPoint(x: 10.9, y: 16.9))
-            straw.stroke()
-
-            // 2. Dome milk-tea lid + crisp rim
-            let dome = NSBezierPath()
-            dome.move(to: NSPoint(x: 4.1, y: 11.7))
-            dome.curve(
-                to: NSPoint(x: 13.9, y: 11.7),
-                controlPoint1: NSPoint(x: 4.9, y: 15.1),
-                controlPoint2: NSPoint(x: 13.1, y: 15.1)
+            // 1. Sleek rounded MacBook Pro display lid
+            let lid = NSBezierPath(
+                roundedRect: NSRect(x: 2.5, y: 5.5, width: 13.0, height: 9.0),
+                xRadius: 1.55,
+                yRadius: 1.55
             )
-            dome.close()
-            dome.fill()
+            lid.fill()
 
-            let rim = NSBezierPath(
-                roundedRect: NSRect(x: 2.8, y: 10.4, width: 12.4, height: 1.8),
-                xRadius: 0.9,
-                yRadius: 0.9
+            // 2. Protruding aluminum keyboard deck base
+            let base = NSBezierPath()
+            base.move(to: NSPoint(x: 1.0, y: 4.9))
+            base.line(to: NSPoint(x: 17.0, y: 4.9))
+            base.line(to: NSPoint(x: 16.5, y: 3.7))
+            base.curve(
+                to: NSPoint(x: 15.2, y: 3.1),
+                controlPoint1: NSPoint(x: 16.3, y: 3.3),
+                controlPoint2: NSPoint(x: 15.8, y: 3.1)
             )
-            rim.fill()
+            base.line(to: NSPoint(x: 2.8, y: 3.1))
+            base.curve(
+                to: NSPoint(x: 1.5, y: 3.7),
+                controlPoint1: NSPoint(x: 2.2, y: 3.1),
+                controlPoint2: NSPoint(x: 1.7, y: 3.3)
+            )
+            base.close()
+            base.fill()
 
-            // 3. Tapered specialty milk-tea takeaway cup body
-            let body = NSBezierPath()
-            body.move(to: NSPoint(x: 4.0, y: 9.7))
-            body.line(to: NSPoint(x: 14.0, y: 9.7))
-            body.line(to: NSPoint(x: 12.6, y: 2.1))
-            body.curve(
-                to: NSPoint(x: 11.7, y: 1.4),
-                controlPoint1: NSPoint(x: 12.5, y: 1.65),
-                controlPoint2: NSPoint(x: 12.15, y: 1.4)
-            )
-            body.line(to: NSPoint(x: 6.3, y: 1.4))
-            body.curve(
-                to: NSPoint(x: 5.4, y: 2.1),
-                controlPoint1: NSPoint(x: 5.85, y: 1.4),
-                controlPoint2: NSPoint(x: 5.5, y: 1.65)
-            )
-            body.close()
-            body.fill()
-
-            // 4. Crisp sleeve cutouts + tiny center heart cutout echoing Scheme 4 cup
+            // 3. Crisp carved inner OLED display + iconic top notch & base thumb cutout
             if let ctx = NSGraphicsContext.current?.cgContext {
                 ctx.saveGState()
                 ctx.setBlendMode(.clear)
-                ctx.fill(CGRect(x: 3.0, y: 7.7, width: 12.0, height: 0.85))
-                ctx.fill(CGRect(x: 3.0, y: 3.7, width: 12.0, height: 0.85))
-                // Tiny centered heart cutout
-                let hx: CGFloat = 9.0
-                let hy: CGFloat = 5.95
-                let s: CGFloat = 1.65
-                ctx.move(to: CGPoint(x: hx, y: hy - s * 0.85))
-                ctx.addCurve(to: CGPoint(x: hx - s, y: hy + s * 0.25), control1: CGPoint(x: hx - s * 0.95, y: hy - s * 0.35), control2: CGPoint(x: hx - s * 1.15, y: hy + s * 0.05))
-                ctx.addCurve(to: CGPoint(x: hx, y: hy + s * 0.40), control1: CGPoint(x: hx - s * 0.85, y: hy + s * 0.95), control2: CGPoint(x: hx - s * 0.12, y: hy + s * 0.92))
-                ctx.addCurve(to: CGPoint(x: hx + s, y: hy + s * 0.25), control1: CGPoint(x: hx + s * 0.12, y: hy + s * 0.92), control2: CGPoint(x: hx + s * 0.85, y: hy + s * 0.95))
-                ctx.addCurve(to: CGPoint(x: hx, y: hy - s * 0.85), control1: CGPoint(x: hx + s * 1.15, y: hy + s * 0.05), control2: CGPoint(x: hx + s * 0.95, y: hy - s * 0.35))
-                ctx.closePath()
+                let screenPath = CGPath(
+                    roundedRect: CGRect(x: 3.85, y: 6.75, width: 10.3, height: 6.45),
+                    cornerWidth: 0.75,
+                    cornerHeight: 0.75,
+                    transform: nil
+                )
+                ctx.addPath(screenPath)
+                ctx.fillPath()
+
+                // Base center thumb-notch cutout
+                let thumbPath = CGPath(
+                    roundedRect: CGRect(x: 7.2, y: 4.25, width: 3.6, height: 0.9),
+                    cornerWidth: 0.45,
+                    cornerHeight: 0.45,
+                    transform: nil
+                )
+                ctx.addPath(thumbPath)
                 ctx.fillPath()
                 ctx.restoreGState()
+
+                // Restore tiny iconic MacBook Pro camera notch at top-center of display
+                NSColor.black.setFill()
+                let notchPath = NSBezierPath(
+                    roundedRect: NSRect(x: 7.65, y: 12.25, width: 2.7, height: 1.15),
+                    xRadius: 0.45,
+                    yRadius: 0.45
+                )
+                notchPath.fill()
             }
             return true
         }
@@ -1284,64 +1334,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return img
     }()
 
-    private lazy var menuBarCaiYuAvatarIcon: NSImage = {
-        let size = NSSize(width: 19, height: 19)
-        guard let source = CompanionSpriteStore.avatarImage(for: .caiyu) else {
-            return menuBarTakeawayCupIcon
-        }
-        let img = NSImage(size: size, flipped: false) { _ in
-            let badgeRect = NSRect(x: 0.5, y: 0.5, width: 18, height: 18)
-            let clipPath = NSBezierPath(ovalIn: badgeRect)
-
-            NSGraphicsContext.saveGraphicsState()
-            clipPath.addClip()
-
-            // Soft warm ivory-blush backdrop so CaiYu's chibi portrait pops cleanly on both Light & Dark macOS menu bars
-            NSColor(calibratedRed: 1.0, green: 0.96, blue: 0.96, alpha: 0.94).setFill()
-            badgeRect.fill()
-
-            NSGraphicsContext.current?.imageInterpolation = .high
-            let srcSize = source.size
-            // Crop tightly around CaiYu's smiling face + pearl hairclip (top-centered head region in AppKit bottom-left coords)
-            let cropSide = srcSize.width * 0.62
-            let cropX = (srcSize.width - cropSide) * 0.5
-            let cropY = srcSize.height * 0.35
-            source.draw(
-                in: badgeRect.insetBy(dx: -0.6, dy: -0.6),
-                from: NSRect(x: cropX, y: cropY, width: cropSide, height: cropSide),
-                operation: .sourceOver,
-                fraction: 1.0
-            )
-            NSGraphicsContext.restoreGraphicsState()
-
-            // Subtle rose-ivory hairline rim
-            NSColor(calibratedRed: 0.95, green: 0.72, blue: 0.76, alpha: 0.85).setStroke()
-            clipPath.lineWidth = 0.8
-            clipPath.stroke()
-            return true
-        }
-        img.isTemplate = false
-        img.accessibilityDescription = "才屿"
-        return img
-    }()
-
     private func updateStatusBarIcon() {
         guard let button = statusItem?.button else { return }
-        button.image = coordinator.displayMode == .portrait
-            ? menuBarCaiYuAvatarIcon
-            : menuBarTakeawayCupIcon
+        button.image = menuBarMacBookIcon
 
         let alertCount = coordinator.redCount + coordinator.greenCount
         button.title = alertCount > 0 ? " \(alertCount)" : ""
     }
 
     // MARK: - Actions
-
-    @objc private func selectDisplayModeAction(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let mode = CompanionDisplayMode(rawValue: raw) else { return }
-        coordinator.setDisplayMode(mode)
-    }
 
     @objc private func selectDailyBudgetMenuAction(_ sender: NSMenuItem) {
         coordinator.setDailyTokenBudget(sender.tag)
@@ -1511,22 +1512,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func selectDiscoveredESP32Action(_ sender: NSMenuItem) {
         guard let dev = sender.representedObject as? ESP32DiscoveredDevice else { return }
+        let bridge = coordinator.hardwareBridge
+        // If we already know this board's PIN and it wasn't rejected, switch directly in 1 click!
+        if !bridge.pairRejected, let saved = bridge.savedDevice(matchingID: dev.id, host: dev.host), !saved.pairCode.isEmpty {
+            bridge.quickSwitchToSavedDevice(saved, resolvedHost: dev.host)
+            coordinator.syncHardwareBridge(force: true)
+            return
+        }
         promptESP32Pairing(
-            title: "绑定小电视：\(dev.name)",
-            subtitle: "请输入 \(dev.name)（\(dev.host)）屏幕底部显示的 4 位配对码。\n如屏幕未显示，轻按一下机身 BOOT 键即可亮出 15 秒。",
+            title: "绑定副屏：\(dev.name)（\(dev.boardShortLabel)）",
+            subtitle: "请输入 \(dev.name)（\(dev.host)）屏幕上显示的 4 位配对码（支持数字或字母数字，如 A3F9 / 4829）。\n如未显示，轻按机身 BOOT 键即可亮出 15 秒。",
             defaultHost: dev.host,
-            defaultCode: coordinator.hardwareBridge.boundDeviceID == dev.id ? coordinator.hardwareBridge.pairCode : "",
+            defaultCode: bridge.boundDeviceID.caseInsensitiveCompare(dev.id) == .orderedSame
+                ? bridge.pairCode
+                : "",
             deviceID: dev.id,
             deviceName: dev.name,
             showHostField: false
         )
     }
 
+    @objc private func quickSwitchSavedESP32Action(_ sender: NSMenuItem) {
+        guard let saved = sender.representedObject as? ESP32SavedDevice else { return }
+        let discoveredHost = coordinator.hardwareBridge.discoveredDevices.first {
+            $0.id.caseInsensitiveCompare(saved.id) == .orderedSame
+        }?.host
+        coordinator.hardwareBridge.quickSwitchToSavedDevice(saved, resolvedHost: discoveredHost)
+        coordinator.syncHardwareBridge(force: true)
+    }
+
+    @objc private func releaseESP32ForOtherComputerAction() {
+        coordinator.hardwareBridge.releaseForOtherComputer()
+    }
+
+    @objc private func takeoverESP32Action() {
+        if coordinator.hardwareBridge.takeoverActiveOrRecentDevice() {
+            coordinator.syncHardwareBridge(force: true)
+        }
+    }
+
+    private func registerESP32TakeoverHotKey() {
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        let handler: EventHandlerUPP = { _, eventRef, userData in
+            guard let userData, let eventRef else { return noErr }
+            var hkID = EventHotKeyID()
+            let status = GetEventParameter(
+                eventRef,
+                EventParamName(kEventParamDirectObject),
+                EventParamType(typeEventHotKeyID),
+                nil,
+                MemoryLayout<EventHotKeyID>.size,
+                nil,
+                &hkID
+            )
+            if status == noErr && hkID.signature == OSType(0x41494E48) && hkID.id == 1 {
+                let delegate = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
+                Task { @MainActor in
+                    delegate.takeoverESP32Action()
+                }
+            }
+            return noErr
+        }
+        var handlerRef: EventHandlerRef?
+        if InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, selfPtr, &handlerRef) == noErr {
+            espHotKeyHandlerRef = handlerRef
+            let hkID = EventHotKeyID(signature: OSType(0x41494E48), id: 1)
+            var hkRef: EventHotKeyRef?
+            if RegisterEventHotKey(
+                UInt32(kVK_ANSI_E),
+                UInt32(controlKey | optionKey),
+                hkID,
+                GetApplicationEventTarget(),
+                0,
+                &hkRef
+            ) == noErr {
+                espTakeoverHotKeyRef = hkRef
+            }
+        }
+    }
+
     @objc private func configureESP32PairingAction() {
         let bridge = coordinator.hardwareBridge
         promptESP32Pairing(
             title: "绑定 ESP32 桌面副屏",
-            subtitle: "填写小电视的局域网 IP（如 10.60.9.209）和屏幕上的 4 位配对码。\n同 WiFi 下每台小电视只认配对码一致的主人电脑。",
+            subtitle: "填写板子的局域网 IP（如 192.168.1.100）和屏幕上显示的 4 位配对码（如 A3F9 或 4829）。\n同 WiFi 下每块板子只认配对码一致的主人电脑。",
             defaultHost: bridge.customHost.isEmpty ? (bridge.effectiveHost ?? "") : bridge.customHost,
             defaultCode: bridge.pairCode,
             deviceID: bridge.boundDeviceID,
@@ -1537,6 +1610,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func unbindESP32Action() {
         coordinator.hardwareBridge.unbindDevice()
+    }
+
+    @objc private func refreshESP32DevicesAction() {
+        coordinator.hardwareBridge.refreshDiscovery()
+    }
+
+    @objc private func provisionESP32OverUSBAction() {
+        let bridge = coordinator.hardwareBridge
+        let ports = ESP32HardwareBridge.candidateUSBSerialPorts()
+        guard !ports.isEmpty else {
+            NSApp.activate(ignoringOtherApps: true)
+            let errAlert = NSAlert()
+            errAlert.messageText = "未检测到 USB 串口设备"
+            errAlert.informativeText = "请先用支持数据传输的 USB 数据线把 ESP32 桌面副屏连到这台 Mac（支持 CH340/CP210x 与 ESP32-C6/S3 原生 USB 口），然后重试。"
+            errAlert.runModal()
+            return
+        }
+
+        bridge.probeUSBDevice { [weak self] info, networks in
+            guard self != nil else { return }
+            NSApp.activate(ignoringOtherApps: true)
+
+            let alert = NSAlert()
+            if let info {
+                let savedList = info.savedWifis.isEmpty ? "无" : info.savedWifis.joined(separator: "、")
+                alert.messageText = "USB 串口配网：\(info.deviceName)（\(info.boardShortLabel)）"
+                alert.informativeText = "串口：\(info.port)\n当前状态：\(info.netMode)（IP：\(info.ip)） · 已存 WiFi：\(savedList)\n选择或输入 2.4GHz WiFi 名称及密码（免密留空即可）："
+            } else {
+                alert.messageText = "通过 USB 串口给副屏配网"
+                alert.informativeText = "已检测到串口 \(ports[0])，但暂未读到设备状态。仍可尝试写入 2.4GHz WiFi 名称与密码（免密留空）："
+            }
+            alert.addButton(withTitle: "写入 WiFi 并配网")
+            alert.addButton(withTitle: "取消")
+
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 92))
+
+            let ssidCombo = NSComboBox(frame: NSRect(x: 0, y: 64, width: 320, height: 26))
+            ssidCombo.placeholderString = "选择或输入 2.4GHz WiFi 名称（SSID）"
+            ssidCombo.completes = true
+            for net in networks {
+                ssidCombo.addItem(withObjectValue: net.ssid)
+            }
+            if let first = networks.first {
+                ssidCombo.stringValue = first.ssid
+            }
+            container.addSubview(ssidCombo)
+
+            let passInput = NSSecureTextField(frame: NSRect(x: 0, y: 32, width: 320, height: 24))
+            passInput.placeholderString = "WiFi 密码（开放/免密网络留空）"
+            container.addSubview(passInput)
+
+            let autoBindCheck = NSButton(
+                checkboxWithTitle: "配网后自动绑定此设备到灵动岛",
+                target: nil,
+                action: nil
+            )
+            autoBindCheck.frame = NSRect(x: 0, y: 2, width: 320, height: 22)
+            autoBindCheck.state = .on
+            container.addSubview(autoBindCheck)
+
+            alert.accessoryView = container
+
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let ssid = ssidCombo.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let pass = passInput.stringValue
+            let autoBind = (autoBindCheck.state == .on)
+            guard !ssid.isEmpty else { return }
+
+            bridge.provisionWifiOverUSB(
+                port: info?.port ?? ports[0],
+                ssid: ssid,
+                password: pass,
+                autoBind: autoBind
+            ) { result in
+                NSApp.activate(ignoringOtherApps: true)
+                let resAlert = NSAlert()
+                resAlert.messageText = result.connected ? "USB 配网成功" : "USB 配网结果"
+                resAlert.informativeText = result.message
+                resAlert.runModal()
+            }
+        }
+    }
+
+    @objc private func renameESP32DeviceAction() {
+        let bridge = coordinator.hardwareBridge
+        let alert = NSAlert()
+        alert.messageText = "修改 ESP32 板子设备名"
+        alert.informativeText = "建议使用英文/数字短名（如 Desk-AMOLED / Office-Pro），会同步显示在板子屏幕和局域网发现列表里。"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "取消")
+
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        input.placeholderString = "例如 Desk-AMOLED"
+        input.stringValue = bridge.boundDevice?.name ?? bridge.boundDeviceName
+        alert.accessoryView = input
+
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            let newName = input.stringValue
+            bridge.renameActiveDevice(to: newName) { ok, errMsg in
+                if !ok, let errMsg {
+                    let errAlert = NSAlert()
+                    errAlert.messageText = "修改设备名失败"
+                    errAlert.informativeText = errMsg
+                    errAlert.runModal()
+                }
+            }
+        }
     }
 
     private func promptESP32Pairing(
@@ -1560,21 +1741,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var hostInput: NSTextField?
         if showHostField {
             let hf = NSTextField(frame: NSRect(x: 0, y: 34, width: 280, height: 24))
-            hf.placeholderString = "局域网 IP 或域名（例如 10.60.9.209）"
+            hf.placeholderString = "局域网 IP 或域名（例如 192.168.1.100）"
             hf.stringValue = defaultHost
             container.addSubview(hf)
             hostInput = hf
         }
 
         let codeInput = NSTextField(frame: NSRect(x: 0, y: 2, width: 280, height: 24))
-        codeInput.placeholderString = "输入屏幕上的 4 位配对码（例如 4829）"
+        codeInput.placeholderString = "输入屏幕上的 4 位配对码（如 A3F9 / 4829）"
         codeInput.stringValue = defaultCode
         container.addSubview(codeInput)
         alert.accessoryView = container
 
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn {
-            let code = codeInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let code = codeInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             let host = showHostField ? hostInput?.stringValue : defaultHost
             coordinator.hardwareBridge.bindDevice(
                 id: deviceID,

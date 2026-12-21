@@ -221,7 +221,7 @@ private struct AnimatableIslandExcursionCanvas: View, Animatable {
             )
 
             _ = theme
-            drawXiaoZhiExcursion(
+            drawCaiYuExcursion(
                 ctx: &ctx,
                 sampler: sampler,
                 leftHome: leftHomePoint,
@@ -520,7 +520,7 @@ private func drawExcursionHeart(ctx: inout GraphicsContext, center: CGPoint, siz
     ctx.fill(h, with: .color(color))
 }
 
-// MARK: - 小才 Exclusive Full-Body Excursion Engine
+// MARK: - 小才 Exclusive 8-Frame Full-Body Excursion Engine (4-Frame Run + 4-Frame Dance)
 
 private enum FullBodyExcursionAction {
     case hopPortal(progress: Double, isExit: Bool)
@@ -528,7 +528,7 @@ private enum FullBodyExcursionAction {
     case dance(progress: Double)
 }
 
-private func drawXiaoZhiExcursion(
+private func drawCaiYuExcursion(
     ctx: inout GraphicsContext,
     sampler: IslandPerimeterSampler,
     leftHome: CGPoint,
@@ -547,9 +547,9 @@ private func drawXiaoZhiExcursion(
         poke: poke,
         actions: CompanionSpriteStore.caiyuActions,
         fallbackSprites: CompanionSpriteStore.caiyuSprites,
-        primary: Color(red: 0.94, green: 0.68, blue: 0.73),
-        secondary: Color(red: 0.96, green: 0.84, blue: 0.78),
-        sparkleAlt: Color(red: 1.0, green: 0.89, blue: 0.56)
+        primary: Color(red: 0.90, green: 0.69, blue: 0.48),
+        secondary: Color(red: 0.78, green: 0.84, blue: 0.94),
+        sparkleAlt: Color(red: 1.0, green: 0.89, blue: 0.54)
     )
 }
 
@@ -648,14 +648,14 @@ private func drawFullBodyMascotExcursion(
     let fallback = fallbackSprites[.done] ?? fallbackSprites[.working]
 
     if poke > 0.12 {
-        sprite = actions.tea.first ?? fallback
+        sprite = actions.dance.first ?? fallback
         let s = CGFloat(sin(poke * .pi))
         scaleX = 1.0 - s * 0.05
         scaleY = 1.0 + s * 0.08
     } else {
         switch action {
         case .hopPortal(let p, let isExit):
-            sprite = actions.tea.first ?? fallback
+            sprite = actions.dance.first ?? fallback
             flipX = isExit ? 1 : -1
             let arc = CGFloat(sin(p * .pi))
             scaleX = 1.0 - arc * 0.05
@@ -687,7 +687,7 @@ private func drawFullBodyMascotExcursion(
 
         case .dance(let dp):
             flipX = 1
-            if actions.tea.count >= 4 {
+            if actions.dance.count >= 4 {
                 let sequence = [0, 1, 3, 2, 0, 1, 2, 3]
                 let stepPos = dp * Double(sequence.count)
                 let beatIdx = min(sequence.count - 1, max(0, Int(floor(stepPos))))
@@ -695,9 +695,9 @@ private func drawFullBodyMascotExcursion(
                 let beatFrac = stepPos - floor(stepPos)
                 let spriteIdx = sequence[beatIdx]
                 let nextSpriteIdx = sequence[nextBeatIdx]
-                sprite = actions.tea[spriteIdx]
+                sprite = actions.dance[spriteIdx]
                 if beatFrac > 0.76 && nextSpriteIdx != spriteIdx {
-                    nextSprite = actions.tea[nextSpriteIdx]
+                    nextSprite = actions.dance[nextSpriteIdx]
                     blend = (beatFrac - 0.76) / 0.24
                 }
                 let arrivalElastic = CGFloat(exp(-beatFrac * 7.5) * sin(beatFrac * .pi * 3.0))

@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 public enum AppJumper {
-    private static let axJumpQueue = DispatchQueue(label: "com.caiyu.caiisle.ax-jump", qos: .userInitiated)
+    private static let axJumpQueue = DispatchQueue(label: "com.ainotchisland.ax-jump", qos: .userInitiated)
 
     /// Returns the native deep-link URL when supported by the target desktop app.
     /// Antigravity and Codex Cloud (`ax:`) conversations use Accessibility sidebar navigation instead.

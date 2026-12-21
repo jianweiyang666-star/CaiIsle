@@ -3,9 +3,9 @@ import SwiftUI
 
 struct MascotActionSprites {
     let run: [NSImage]
-    let tea: [NSImage]
+    let dance: [NSImage]
     let think: [NSImage]
-    let bug: [NSImage]
+    let pour: [NSImage]
     let code: [NSImage]
     let nap: [NSImage]
     let music: [NSImage]
@@ -14,7 +14,6 @@ struct MascotActionSprites {
 
 enum CompanionSpriteStore {
     static let caiyuSprites: [IslandMood: NSImage] = loadSet(prefix: "caiyu")
-    static let caiyuCupSprites: [IslandMood: NSImage] = loadSet(prefix: "caiyu_cup")
     static let caiyuActions: MascotActionSprites = loadActionSet(prefix: "caiyu")
 
     static func avatarImage(for theme: IslandTheme = .caiyu) -> NSImage? {
@@ -24,7 +23,6 @@ enum CompanionSpriteStore {
 
     static func prewarmAll() {
         _ = caiyuSprites
-        _ = caiyuCupSprites
         _ = caiyuActions
     }
 
@@ -81,18 +79,18 @@ enum CompanionSpriteStore {
     }
 
     private static func loadActionSet(prefix: String) -> MascotActionSprites {
-        let tea = (1...4).compactMap { loadImage(named: "\(prefix)_tea_\($0)") }
+        let dance = (1...4).compactMap { loadImage(named: "\(prefix)_dance_\($0)") }
         let think = (1...4).compactMap { loadImage(named: "\(prefix)_think_\($0)") }
-        let bug = (1...4).compactMap { loadImage(named: "\(prefix)_bug_\($0)") }
+        let pour = (1...4).compactMap { loadImage(named: "\(prefix)_pour_\($0)") }
         let code = (1...4).compactMap { loadImage(named: "\(prefix)_code_\($0)") }
         let nap = (1...4).compactMap { loadImage(named: "\(prefix)_nap_\($0)") }
         let music = (1...4).compactMap { loadImage(named: "\(prefix)_music_\($0)") }
         let stretch = (1...4).compactMap { loadImage(named: "\(prefix)_stretch_\($0)") }
         return MascotActionSprites(
             run: [],
-            tea: tea,
+            dance: dance,
             think: think,
-            bug: bug,
+            pour: pour,
             code: code,
             nap: nap,
             music: music,
@@ -139,13 +137,12 @@ enum CompanionSpriteStore {
     }
 }
 
-/// Default high-profile 4-state hand-drawn CaiYu chibi portrait (with click & periodic 7-action mini-theater),
-/// plus an optional low-key 4-state storybook sticker milk-tea cup mode (click cup to summon CaiYu).
+/// Default calm 4-state artisan pour-over coffee cup, with CaiYu as a click-to-summon
+/// & occasional in-wing Easter Egg cameo (strictly inside the notch/pill, never dropping downward).
 struct CompanionRendererView: View {
     let theme: IslandTheme
     let mood: IslandMood
     let size: CGFloat
-    var displayMode: CompanionDisplayMode = .portrait
     var stageWidth: CGFloat? = nil
     var isCompactStage: Bool = false
     var allowExcursionHandoff: Bool = false
@@ -167,8 +164,6 @@ struct CompanionRendererView: View {
     private static let moodCameoDuration: Double = 3.8
     private static let autoCameoCycle: Double = 48.0
     private static let autoCameoWindow: Double = 5.5
-    private static let portraitAutoActionCycle: Double = 30.0
-    private static let portraitAutoActionWindow: Double = 5.2
 
     var body: some View {
         let effectiveWidth = stageWidth ?? size
@@ -219,9 +214,9 @@ struct CompanionRendererView: View {
 
     private enum CameoAction {
         case moodPose
-        case teaSip
+        case coffeeSip
         case thinking
-        case bugHunt
+        case pourOver
         case coding
         case napStartle
         case musicVibe
@@ -287,14 +282,14 @@ struct CompanionRendererView: View {
             let action: CameoAction
             let progress: Double
             if isCompactStage && mood == .working {
-                action = .bugHunt
+                action = .pourOver
                 progress = 0.62
             } else if !isCompactStage && pokeNonce > 0 {
                 let slot = ((pokeNonce - 1) % 7) + 1
                 switch slot {
-                case 1: (action, progress) = (.teaSip, 0.56)
+                case 1: (action, progress) = (.coffeeSip, 0.56)
                 case 2: (action, progress) = (.thinking, 0.62)
-                case 3: (action, progress) = (.bugHunt, 0.62)
+                case 3: (action, progress) = (.pourOver, 0.62)
                 case 4: (action, progress) = (.coding, 0.62)
                 case 5: (action, progress) = (.musicVibe, 0.58)
                 case 6: (action, progress) = (.stretchRefresh, 0.36)
@@ -303,9 +298,9 @@ struct CompanionRendererView: View {
             } else {
                 switch mood {
                 case .idle: (action, progress) = (.napStartle, 0.62)
-                case .working: (action, progress) = (.bugHunt, 0.62)
+                case .working: (action, progress) = (.pourOver, 0.62)
                 case .attention: (action, progress) = (.thinking, 0.62)
-                case .done: (action, progress) = (.teaSip, 0.56)
+                case .done: (action, progress) = (.coffeeSip, 0.56)
                 }
             }
             return CameoState(
@@ -319,13 +314,13 @@ struct CompanionRendererView: View {
         }
 
         // 1. User click-to-summon Easter Egg cycles cleanly through all 7 animated 4-frame stories:
-        //    1: Milk Tea Sip | 2: Thinking Lightbulb | 3: QA Bug Hunt | 4: Focused Coding
+        //    1: Coffee Sip | 2: Thinking Lightbulb | 3: Pour-Over Brew | 4: Focused Coding
         //    5: Headphones Music | 6: Big Stretch | 7: Drowsy Nap & Startle
         let clickSlot = pokeNonce <= 1 ? 1 : (((pokeNonce - 1) % 7) + 1)
         let clickAction: CameoAction = switch clickSlot {
-        case 1: .teaSip
+        case 1: .coffeeSip
         case 2: .thinking
-        case 3: .bugHunt
+        case 3: .pourOver
         case 4: .coding
         case 5: .musicVibe
         case 6: .stretchRefresh
@@ -342,13 +337,12 @@ struct CompanionRendererView: View {
             return pokeState
         }
 
-        // 2. Status-change brief greeting cameo (only in low-key teaCup mode so CaiYu pops out of the cup;
-        //    in portrait mode CaiYu is already visible with dedicated alert/celebration portraits!)
-        if displayMode == .teaCup && isCompactStage {
+        // 2. Status-change brief greeting cameo in compact notch bar
+        if isCompactStage {
             let moodGreetingAction: CameoAction = switch mood {
             case .attention: .thinking
-            case .done: .teaSip
-            case .working: .bugHunt
+            case .done: .coffeeSip
+            case .working: .pourOver
             case .idle: .napStartle
             }
             if let moodState = buildState(
@@ -361,15 +355,10 @@ struct CompanionRendererView: View {
             ) {
                 return moodState
             }
-        }
 
-        // 3. Occasional automatic mini-theater
-        //    - Portrait mode: every 30s during idle/working/done (never overrides urgent red `!` paddle during attention)
-        //    - TeaCup mode: every 48s inside the compact left notch wing
-        let allowAutoTheater = (displayMode == .portrait && mood != .attention) || (displayMode == .teaCup && isCompactStage)
-        if allowAutoTheater {
-            let cycle = displayMode == .portrait ? Self.portraitAutoActionCycle : Self.autoCameoCycle
-            let win = displayMode == .portrait ? Self.portraitAutoActionWindow : Self.autoCameoWindow
+            // 3. Occasional automatic cameo inside the left notch wing (every 48s for 5.5s)
+            let cycle = Self.autoCameoCycle
+            let win = Self.autoCameoWindow
             let mod = time.truncatingRemainder(dividingBy: cycle)
             let c = mod < 0 ? mod + cycle : mod
             let start = cycle - win
@@ -381,7 +370,7 @@ struct CompanionRendererView: View {
                     .thinking
                 case .working:
                     switch cycleIdx % 3 {
-                    case 0: .bugHunt
+                    case 0: .pourOver
                     case 1: .coding
                     default: .thinking
                     }
@@ -390,14 +379,14 @@ struct CompanionRendererView: View {
                     case 0: .napStartle
                     case 1: .musicVibe
                     case 2: .stretchRefresh
-                    default: .teaSip
+                    default: .coffeeSip
                     }
                 case .done:
                     switch cycleIdx % 4 {
-                    case 0: .teaSip
+                    case 0: .coffeeSip
                     case 1: .stretchRefresh
                     case 2: .musicVibe
-                    default: .teaSip
+                    default: .moodPose
                     }
                 }
                 if let autoState = buildState(
@@ -430,59 +419,32 @@ struct CompanionRendererView: View {
             let u = s / 36.0
             let cameo = evaluateCameo(time: time, pokeAge: pokeAge, moodCameoAge: moodCameoAge, w: w, s: s)
 
-            // 1. Default Stage Layer:
-            //    - `.portrait` (default): Always-on high-profile 4-state CaiYu chibi portrait + continuous mood glow
-            //    - `.teaCup` (optional): Low-key 4-state hand-drawn sticker milk-tea cup
-            if displayMode == .portrait {
-                // Keep soft diffused mood backlight continuous across both base portrait & 7-action mini-theater
-                drawPortraitMoodBacklight(ctx: &ctx, cx: w * 0.5, cy: s * 0.54, s: s, t: time, mood: mood)
-
-                let basePortraitAlpha = max(0, 1.0 - cameo.alpha * 1.15)
-                if basePortraitAlpha > 0.01 {
-                    ctx.drawLayer { baseCtx in
-                        baseCtx.opacity = basePortraitAlpha
-                        let retreat = CGFloat(cameo.alpha)
-                        let gentleScale = 1.0 - retreat * 0.08
-                        baseCtx.translateBy(x: w * 0.5, y: s * 0.54)
-                        baseCtx.scaleBy(x: gentleScale, y: gentleScale)
-                        baseCtx.translateBy(x: -w * 0.5, y: -s * 0.54)
-                        drawCaiYuBasePortrait(
-                            ctx: &baseCtx,
-                            w: w,
-                            s: s,
-                            t: time,
-                            mood: mood,
-                            doneAge: doneAge
-                        )
-                    }
-                }
-            } else {
-                let cupAlpha = max(0, 1.0 - cameo.alpha * 1.25)
-                if cupAlpha > 0.01 {
-                    ctx.drawLayer { teaCtx in
-                        teaCtx.opacity = cupAlpha
-                        let retreat = CGFloat(cameo.alpha)
-                        let scaleDown = 1.0 - retreat * 0.20
-                        let dropY = retreat * 2.4 * u
-                        teaCtx.translateBy(x: w * 0.5, y: s * 0.54 + dropY)
-                        teaCtx.scaleBy(x: scaleDown, y: scaleDown)
-                        teaCtx.translateBy(x: -w * 0.5, y: -s * 0.54)
-                        drawStorybookStickerMilkTeaCup(
-                            ctx: &teaCtx,
-                            cx: w * 0.5,
-                            cy: s * 0.54,
-                            s: s,
-                            t: time,
-                            mood: mood,
-                            doneAge: doneAge
-                        )
-                    }
+            // 1. Default 4-State Minimalist Apple-Grade MacBook Logo (gently settles downward as CaiYu rises)
+            let logoAlpha = max(0, 1.0 - cameo.alpha * 1.25)
+            if logoAlpha > 0.01 {
+                ctx.drawLayer { logoCtx in
+                    logoCtx.opacity = logoAlpha
+                    let retreat = CGFloat(cameo.alpha)
+                    let scaleDown = 1.0 - retreat * 0.20
+                    let dropY = retreat * 2.4 * u
+                    logoCtx.translateBy(x: w * 0.5, y: s * 0.54 + dropY)
+                    logoCtx.scaleBy(x: scaleDown, y: scaleDown)
+                    logoCtx.translateBy(x: -w * 0.5, y: -s * 0.54)
+                    drawMacBookLogo(
+                        ctx: &logoCtx,
+                        cx: w * 0.5,
+                        cy: s * 0.55,
+                        s: s,
+                        t: time,
+                        mood: mood,
+                        doneAge: doneAge
+                    )
                 }
             }
 
-            // 2. Click-Triggered & Periodic 7-Action Mini-Theater (100% strictly inside the notch/card box!)
+            // 2. Occasional / Click-Summoned CaiYu Easter Egg (100% strictly inside the notch/card box!)
             if cameo.alpha > 0.01 {
-                // Soft warm rose-blush gold halo bloom during entrance
+                // Soft sky-aluminum halo bloom during entrance
                 if cameo.entryProgress > 0.02 && cameo.entryProgress < 0.98 {
                     let haloEnv = sin(cameo.entryProgress * .pi)
                     let haloR = s * CGFloat(0.32 + 0.18 * cameo.entryProgress)
@@ -490,7 +452,7 @@ struct CompanionRendererView: View {
                         Path(ellipseIn: CGRect(x: w * 0.5 - haloR, y: s * 0.52 - haloR, width: haloR * 2, height: haloR * 2)),
                         with: .radialGradient(
                             Gradient(colors: [
-                                Color(red: 0.98, green: 0.76, blue: 0.80).opacity(0.26 * haloEnv),
+                                Color(red: 0.62, green: 0.84, blue: 1.0).opacity(0.22 * haloEnv),
                                 .clear
                             ]),
                             center: CGPoint(x: w * 0.5, y: s * 0.52),
@@ -503,19 +465,11 @@ struct CompanionRendererView: View {
                 let hopPop: CGFloat = cameo.isClickSummoned && pokeAge >= 0 && pokeAge < 0.58
                     ? CGFloat(sin((pokeAge / 0.58) * .pi)) * 0.075
                     : 0
-                let entryScale: CGFloat = displayMode == .portrait
-                    ? (0.90 + 0.10 * Self.springEntryScale(cameo.entryProgress))
-                    : Self.springEntryScale(cameo.entryProgress)
-                let exitScale: CGFloat = displayMode == .portrait
-                    ? CGFloat(1.0 - 0.06 * Self.smoothstep(cameo.exitProgress))
-                    : CGFloat(1.0 - 0.16 * Self.smoothstep(cameo.exitProgress))
+                let entryScale = Self.springEntryScale(cameo.entryProgress)
+                let exitScale = CGFloat(1.0 - 0.16 * Self.smoothstep(cameo.exitProgress))
                 let combinedScale = entryScale * exitScale
-                let entryRiseY: CGFloat = displayMode == .portrait
-                    ? CGFloat((1.0 - Self.smoothstep(cameo.entryProgress)) * 1.2) * u
-                    : CGFloat((1.0 - Self.smoothstep(cameo.entryProgress)) * 3.0) * u
-                let exitDropY: CGFloat = displayMode == .portrait
-                    ? CGFloat(Self.smoothstep(cameo.exitProgress) * 1.0) * u
-                    : CGFloat(Self.smoothstep(cameo.exitProgress) * 2.2) * u
+                let entryRiseY = CGFloat((1.0 - Self.smoothstep(cameo.entryProgress)) * 3.0) * u
+                let exitDropY = CGFloat(Self.smoothstep(cameo.exitProgress) * 2.2) * u
 
                 ctx.drawLayer { petCtx in
                     petCtx.opacity = cameo.alpha
@@ -536,161 +490,9 @@ struct CompanionRendererView: View {
         }
     }
 
-    // MARK: - Default High-Profile 4-State CaiYu Portrait (Always On!)
+    // MARK: - 4-State Minimalist Aluminum MacBook Pro Logo
 
-    private func drawPortraitMoodBacklight(
-        ctx: inout GraphicsContext,
-        cx: CGFloat,
-        cy: CGFloat,
-        s: CGFloat,
-        t: Double,
-        mood: IslandMood
-    ) {
-        let idleBreath = 0.08 + 0.03 * (0.5 + 0.5 * sin(t * 0.9))
-        let glowColor: Color = switch mood {
-        case .idle: Color(red: 0.98, green: 0.86, blue: 0.90).opacity(idleBreath)
-        case .working: Color(red: 1.0, green: 0.80, blue: 0.52).opacity(0.24)
-        case .attention: Color(red: 1.0, green: 0.40, blue: 0.46).opacity(0.30)
-        case .done: Color(red: 0.36, green: 0.92, blue: 0.66).opacity(0.26)
-        }
-        let glowR = s * 0.50
-        ctx.fill(
-            Path(ellipseIn: CGRect(x: cx - glowR, y: cy - glowR * 0.90, width: glowR * 2, height: glowR * 1.80)),
-            with: .radialGradient(
-                Gradient(colors: [glowColor, .clear]),
-                center: CGPoint(x: cx, y: cy),
-                startRadius: s * 0.05,
-                endRadius: glowR
-            )
-        )
-    }
-
-    private func drawCaiYuBasePortrait(
-        ctx: inout GraphicsContext,
-        w: CGFloat,
-        s: CGFloat,
-        t: Double,
-        mood: IslandMood,
-        doneAge: Double
-    ) {
-        guard let sprite = CompanionSpriteStore.caiyuSprites[mood] ?? CompanionSpriteStore.caiyuSprites[.done] else {
-            return
-        }
-        let u = s / 36.0
-        let cx = w * 0.5
-        let cy = s * 0.54
-
-        var offsetY: CGFloat = 0
-        var scaleX: CGFloat = 1.0
-        var scaleY: CGFloat = 1.0
-        var tiltRad: Double = 0
-        switch mood {
-        case .idle:
-            let breath = CGFloat(sin(t * 1.75))
-            offsetY = breath * s * 0.012
-            scaleX = 1.0 + breath * 0.015
-            scaleY = 1.0 - breath * 0.014
-        case .working:
-            let tap = CGFloat(abs(sin(t * 4.8)))
-            offsetY = -tap * s * 0.014
-            tiltRad = sin(t * 2.4) * 0.018
-        case .attention:
-            let hop = CGFloat(abs(sin(t * 3.1)))
-            offsetY = -hop * s * 0.022
-            tiltRad = sin(t * 3.1) * 0.024
-            // Periodic gentle attention nudge
-            let c = t.truncatingRemainder(dividingBy: 2.2)
-            let pos = c < 0 ? c + 2.2 : c
-            if pos < 0.34 {
-                let env = sin((pos / 0.34) * .pi)
-                tiltRad += sin(pos * 36.0) * 0.032 * env
-            }
-        case .done:
-            let bounce = CGFloat(abs(sin(t * 3.4)))
-            offsetY = -bounce * s * 0.020
-            scaleX = 1.0 - bounce * 0.010
-            scaleY = 1.0 + bounce * 0.014
-            tiltRad = sin(t * 1.9) * 0.024
-        }
-
-        let drawSide = s * (isCompactStage ? 1.08 : 1.05)
-        let center = CGPoint(x: cx, y: cy + offsetY)
-
-        // Live behind/around mood accents
-        if mood == .done && doneAge >= 0 && doneAge < 1.15 {
-            let entryGlow = sin((doneAge / 1.15) * .pi) * 0.28
-            let haloR = drawSide * 0.56
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
-                with: .radialGradient(
-                    Gradient(colors: [Color(red: 0.56, green: 0.98, blue: 0.78).opacity(entryGlow), .clear]),
-                    center: center,
-                    startRadius: drawSide * 0.1,
-                    endRadius: haloR
-                )
-            )
-        }
-
-        CompanionSpriteStore.drawFluidSprite(
-            ctx: &ctx,
-            sprite: sprite,
-            center: center,
-            drawSide: drawSide,
-            scaleX: scaleX,
-            scaleY: scaleY,
-            tiltRad: tiltRad
-        )
-
-        // Subtle live foreground mood sparkle / alert cues (zero clutter on compact bar)
-        switch mood {
-        case .idle:
-            break
-        case .working:
-            if !isCompactStage {
-                drawMiniStar(
-                    ctx: &ctx,
-                    center: CGPoint(x: center.x + drawSide * 0.34, y: center.y - drawSide * 0.22),
-                    radius: 2.1 * u,
-                    color: Color(red: 1.0, green: 0.86, blue: 0.44),
-                    t: t * 1.15
-                )
-            }
-        case .attention:
-            // Expanding coral red radar pulse ring emanating from CaiYu's `!` paddle on left
-            let paddleCenter = CGPoint(x: center.x - drawSide * 0.24, y: center.y - drawSide * 0.12)
-            let beatCycle = (t.truncatingRemainder(dividingBy: 1.65) + 1.65).truncatingRemainder(dividingBy: 1.65) / 1.65
-            let ringR = drawSide * CGFloat(0.11 + beatCycle * 0.24)
-            let ringAlpha = pow(max(0, 1.0 - beatCycle), 1.75) * (isCompactStage ? 0.62 : 0.55)
-            if ringAlpha > 0.02 {
-                ctx.stroke(
-                    Path(ellipseIn: CGRect(x: paddleCenter.x - ringR, y: paddleCenter.y - ringR, width: ringR * 2, height: ringR * 2)),
-                    with: .color(Color(red: 1.0, green: 0.38, blue: 0.42).opacity(ringAlpha)),
-                    style: StrokeStyle(lineWidth: max(0.8, 1.05 * u))
-                )
-            }
-        case .done:
-            drawMiniStar(
-                ctx: &ctx,
-                center: CGPoint(x: center.x + drawSide * 0.36, y: center.y - drawSide * 0.16),
-                radius: (isCompactStage ? 2.1 : 2.5) * u,
-                color: Color(red: 1.0, green: 0.86, blue: 0.48),
-                t: t * 1.1
-            )
-            if !isCompactStage {
-                drawMiniStar(
-                    ctx: &ctx,
-                    center: CGPoint(x: center.x - drawSide * 0.36, y: center.y - drawSide * 0.22),
-                    radius: 2.2 * u,
-                    color: Color(red: 0.42, green: 0.94, blue: 0.72),
-                    t: t * 1.1 + 1.4
-                )
-            }
-        }
-    }
-
-    // MARK: - 4-State Hand-Drawn Storybook Sticker Milk-Tea Cup (Optional Low-Key Mode)
-
-    private func drawStorybookStickerMilkTeaCup(
+    private func drawMacBookLogo(
         ctx: inout GraphicsContext,
         cx: CGFloat,
         cy: CGFloat,
@@ -699,158 +501,381 @@ struct CompanionRendererView: View {
         mood: IslandMood,
         doneAge: Double
     ) {
-        let u = s / 36.0
+        let u = s / 36.0 // normalized unit scale (1.0 at 36pt)
 
-        // Restrained physical motion per mood
+        // Restrained physical motion per mood (same Apple-like rhythm as ZhiIsle)
         var rattleRad: Double = 0
         var rattleX: CGFloat = 0
         var bobY: CGFloat = 0
-        var scaleX: CGFloat = 1.0
-        var scaleY: CGFloat = 1.0
         switch mood {
         case .idle:
-            let breath = sin(t * 1.1)
-            bobY = CGFloat(breath) * 0.25 * u
+            bobY = 0
         case .working:
-            let wave = sin(t * 2.2)
-            bobY = CGFloat(wave) * 0.55 * u
-            scaleX = 1.0 - CGFloat(wave) * 0.010
-            scaleY = 1.0 + CGFloat(wave) * 0.012
+            bobY = CGFloat(sin(t * 2.1)) * 0.42 * u
         case .attention:
-            // Playful subtle alert tilt + periodic brisk micro-rattle
-            rattleRad = -0.075
-            let c = t.truncatingRemainder(dividingBy: 2.2)
-            let pos = c < 0 ? c + 2.2 : c
-            if pos < 0.38 {
-                let env = sin((pos / 0.38) * .pi)
-                rattleRad += sin(pos * 44.0) * 0.068 * env
-                rattleX = CGFloat(sin(pos * 44.0) * env) * 0.85 * u
+            let c = t.truncatingRemainder(dividingBy: 2.4)
+            let pos = c < 0 ? c + 2.4 : c
+            if pos < 0.36 {
+                let env = sin((pos / 0.36) * .pi)
+                rattleRad = sin(pos * 42.0) * 0.048 * env
+                rattleX = CGFloat(sin(pos * 42.0) * env) * 0.78 * u
             }
         case .done:
-            let wave = sin(t * 2.5)
-            bobY = CGFloat(wave) * 0.65 * u
-            scaleX = 1.0 - CGFloat(wave) * 0.012
-            scaleY = 1.0 + CGFloat(wave) * 0.014
+            bobY = CGFloat(sin(t * 2.3)) * 0.52 * u
         }
 
-        // Soft diffused mood backlight behind the hand-drawn sticker milk tea cup
+        // Soft diffused mood backlight behind the silver-white MacBook
         let idleBreath = 0.045 + 0.025 * (0.5 + 0.5 * sin(t * 0.78))
         let glowColor: Color = switch mood {
         case .idle: Color.white.opacity(idleBreath)
-        case .working: Color(red: 1.0, green: 0.78, blue: 0.50).opacity(0.24)
-        case .attention: Color(red: 1.0, green: 0.40, blue: 0.48).opacity(0.28)
-        case .done: Color(red: 0.38, green: 0.90, blue: 0.64).opacity(0.26)
+        case .working: Color(red: 1.0, green: 0.86, blue: 0.56).opacity(0.17)
+        case .attention: Color(red: 1.0, green: 0.38, blue: 0.40).opacity(0.22)
+        case .done: Color(red: 0.30, green: 0.88, blue: 0.62).opacity(0.20)
         }
-        let glowR = s * 0.48
+        let glowR = s * 0.46
         ctx.fill(
-            Path(ellipseIn: CGRect(x: cx - glowR, y: cy - glowR * 0.88, width: glowR * 2, height: glowR * 1.76)),
+            Path(ellipseIn: CGRect(x: cx - glowR, y: cy - glowR * 0.84, width: glowR * 2, height: glowR * 1.68)),
             with: .radialGradient(
                 Gradient(colors: [glowColor, .clear]),
                 center: CGPoint(x: cx, y: cy),
-                startRadius: s * 0.05,
+                startRadius: s * 0.04,
                 endRadius: glowR
             )
         )
 
-        // Draw high-DPI storybook hand-drawn sticker cup sprite anchored cleanly to base
-        let cupCenter = CGPoint(x: cx + rattleX, y: cy + 0.8 * u + bobY)
-        let drawSide = s * (isCompactStage ? 0.96 : 0.92)
-        let idleOpacity: Double = mood == .idle ? (0.76 + 0.06 * (0.5 + 0.5 * sin(t * 0.78))) : 1.0
+        let laptopCenter = CGPoint(x: cx + rattleX, y: cy + 2.1 * u + bobY)
+        let lidW: CGFloat = 19.2 * u
+        let lidH: CGFloat = 12.6 * u
+        let deckW: CGFloat = 24.4 * u
+        let deckH: CGFloat = 2.45 * u
+        let baseY = laptopCenter.y + 6.4 * u
+        let deckTopY = baseY - deckH
+        let lidTopY = deckTopY - lidH + 0.45 * u
 
-        if let cupImg = CompanionSpriteStore.caiyuCupSprites[mood] ?? CompanionSpriteStore.caiyuCupSprites[.done] {
-            ctx.drawLayer { layerCtx in
-                layerCtx.opacity = idleOpacity
-                let pivotY = drawSide * 0.42
-                let drawRect = CGRect(x: -drawSide * 0.5, y: -drawSide * 0.5 - pivotY, width: drawSide, height: drawSide)
-                layerCtx.translateBy(x: cupCenter.x, y: cupCenter.y + pivotY)
-                layerCtx.rotate(by: Angle(radians: rattleRad))
-                layerCtx.scaleBy(x: scaleX, y: scaleY)
-                let resolved = layerCtx.resolve(Image(nsImage: cupImg))
-                layerCtx.draw(resolved, in: drawRect)
+        // Grounding minimalist desk hairline beneath laptop
+        var groundLine = Path()
+        groundLine.move(to: CGPoint(x: cx - 10.6 * u, y: baseY + 1.6 * u))
+        groundLine.addLine(to: CGPoint(x: cx + 10.6 * u, y: baseY + 1.6 * u))
+        ctx.stroke(
+            groundLine,
+            with: .color(Color.white.opacity(mood == .idle ? 0.17 : 0.32)),
+            style: StrokeStyle(lineWidth: max(0.8, 1.05 * u), lineCap: .round)
+        )
+
+        let idleDim = 0.58 + 0.06 * (0.5 + 0.5 * sin(t * 0.78))
+
+        ctx.drawLayer { macCtx in
+            macCtx.translateBy(x: laptopCenter.x, y: baseY)
+            macCtx.rotate(by: .radians(rattleRad))
+            macCtx.translateBy(x: -laptopCenter.x, y: -baseY)
+
+            // 1. Aluminum display lid shell
+            let lidRect = CGRect(x: laptopCenter.x - lidW * 0.5, y: lidTopY, width: lidW, height: lidH)
+            let lidPath = Path(roundedRect: lidRect, cornerRadii: RectangleCornerRadii(
+                topLeading: 1.9 * u,
+                bottomLeading: 0.45 * u,
+                bottomTrailing: 0.45 * u,
+                topTrailing: 1.9 * u
+            ))
+            let shellLeft: Color = (mood == .idle)
+                ? Color(white: 0.76).opacity(idleDim)
+                : Color(red: 0.99, green: 0.99, blue: 1.0)
+            let shellRight: Color = (mood == .idle)
+                ? Color(white: 0.56).opacity(idleDim)
+                : Color(red: 0.85, green: 0.87, blue: 0.90)
+            macCtx.fill(
+                lidPath,
+                with: .linearGradient(
+                    Gradient(colors: [shellLeft, shellRight]),
+                    startPoint: CGPoint(x: lidRect.minX, y: lidRect.minY),
+                    endPoint: CGPoint(x: lidRect.maxX, y: lidRect.maxY)
+                )
+            )
+
+            // 2. Inner OLED dark display screen
+            let bezel: CGFloat = 1.45 * u
+            let screenRect = CGRect(
+                x: lidRect.minX + bezel,
+                y: lidRect.minY + bezel,
+                width: lidW - bezel * 2,
+                height: lidH - bezel * 1.95
+            )
+            let screenPath = Path(roundedRect: screenRect, cornerRadius: 0.85 * u)
+            let screenColors: [Color] = switch mood {
+            case .idle:
+                [Color(white: 0.14).opacity(0.92), Color(white: 0.09).opacity(0.95)]
+            case .working:
+                [Color(red: 0.17, green: 0.15, blue: 0.13).opacity(0.96), Color(red: 0.10, green: 0.09, blue: 0.09).opacity(0.98)]
+            case .attention:
+                [Color(red: 0.22, green: 0.11, blue: 0.13).opacity(0.96), Color(red: 0.13, green: 0.08, blue: 0.09).opacity(0.98)]
+            case .done:
+                [Color(red: 0.11, green: 0.19, blue: 0.16).opacity(0.96), Color(red: 0.08, green: 0.12, blue: 0.11).opacity(0.98)]
             }
+            macCtx.fill(
+                screenPath,
+                with: .linearGradient(
+                    Gradient(colors: screenColors),
+                    startPoint: CGPoint(x: screenRect.minX, y: screenRect.minY),
+                    endPoint: CGPoint(x: screenRect.maxX, y: screenRect.maxY)
+                )
+            )
+
+            // Live state content inside OLED screen (clipped cleanly)
+            macCtx.drawLayer { scrCtx in
+                scrCtx.clip(to: screenPath)
+
+                // Soft diagonal glass reflection sheen on left corner
+                var glassSheen = Path()
+                glassSheen.move(to: CGPoint(x: screenRect.minX, y: screenRect.minY))
+                glassSheen.addLine(to: CGPoint(x: screenRect.minX + screenRect.width * 0.42, y: screenRect.minY))
+                glassSheen.addLine(to: CGPoint(x: screenRect.minX, y: screenRect.minY + screenRect.height * 0.65))
+                glassSheen.closeSubpath()
+                scrCtx.fill(glassSheen, with: .color(Color.white.opacity(mood == .idle ? 0.04 : 0.08)))
+
+                let scrCx = screenRect.midX
+                let scrCy = screenRect.midY + 0.35 * u
+
+                switch mood {
+                case .idle:
+                    // Quiet centered dim silver sleep dot
+                    let dotR = 1.25 * u
+                    scrCtx.fill(
+                        Path(ellipseIn: CGRect(x: scrCx - dotR, y: scrCy - dotR, width: dotR * 2, height: dotR * 2)),
+                        with: .color(Color.white.opacity(0.28))
+                    )
+
+                case .working:
+                    // Warm inner display ambient bloom + 3 crisp animated amber code lines
+                    scrCtx.fill(
+                        Path(ellipseIn: CGRect(x: scrCx - 6.5 * u, y: scrCy - 4.2 * u, width: 13.0 * u, height: 8.4 * u)),
+                        with: .radialGradient(
+                            Gradient(colors: [Color(red: 0.98, green: 0.78, blue: 0.42).opacity(0.22), .clear]),
+                            center: CGPoint(x: scrCx, y: scrCy),
+                            startRadius: 0.5 * u,
+                            endRadius: 6.5 * u
+                        )
+                    )
+                    let leftX = screenRect.minX + 2.4 * u
+                    let maxW = screenRect.width - 4.8 * u
+                    let lineH = max(0.95, 1.28 * u)
+                    let lineYs: [CGFloat] = [scrCy - 2.05 * u, scrCy, scrCy + 2.05 * u]
+                    let frac1 = 0.76 + 0.14 * sin(t * 2.2)
+                    let frac2 = 0.52 + 0.24 * sin(t * 2.9 + 1.1)
+                    let frac3 = 0.38 + 0.28 * (0.5 + 0.5 * sin(t * 3.4 + 2.2))
+                    let fracs: [Double] = [frac1, frac2, frac3]
+                    let lineColors: [Color] = [
+                        Color(red: 1.0, green: 0.88, blue: 0.62).opacity(0.92),
+                        Color(red: 0.98, green: 0.76, blue: 0.38).opacity(0.95),
+                        Color.white.opacity(0.86)
+                    ]
+                    for idx in 0..<3 {
+                        let wLine = max(2.2 * u, maxW * CGFloat(fracs[idx]))
+                        let rect = CGRect(x: leftX, y: lineYs[idx] - lineH * 0.5, width: wLine, height: lineH)
+                        scrCtx.fill(Path(roundedRect: rect, cornerRadius: lineH * 0.5), with: .color(lineColors[idx]))
+                    }
+                    // Blinking amber cursor right after line 3
+                    let cursorAlpha = 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 6.0))
+                    let cursorX = leftX + max(2.2 * u, maxW * CGFloat(frac3)) + 0.9 * u
+                    let cursorR = 0.72 * u
+                    scrCtx.fill(
+                        Path(ellipseIn: CGRect(x: cursorX - cursorR, y: lineYs[2] - cursorR, width: cursorR * 2, height: cursorR * 2)),
+                        with: .color(Color(red: 1.0, green: 0.82, blue: 0.44).opacity(cursorAlpha))
+                    )
+
+                case .attention:
+                    // Crisp coral-red pause bars (`||`) inside screen
+                    let pulse = 0.85 + 0.15 * sin(t * 5.0)
+                    let barW = 1.45 * u
+                    let barH = 4.6 * u
+                    let gap = 1.45 * u
+                    let leftBar = CGRect(x: scrCx - gap * 0.5 - barW, y: scrCy - barH * 0.5, width: barW, height: barH)
+                    let rightBar = CGRect(x: scrCx + gap * 0.5, y: scrCy - barH * 0.5, width: barW, height: barH)
+                    let coral = Color(red: 1.0, green: 0.46, blue: 0.48).opacity(pulse)
+                    scrCtx.fill(Path(roundedRect: leftBar, cornerRadius: barW * 0.48), with: .color(coral))
+                    scrCtx.fill(Path(roundedRect: rightBar, cornerRadius: barW * 0.48), with: .color(coral))
+
+                case .done:
+                    // Soft emerald inner glow + crisp emerald checkmark (`✓`)
+                    scrCtx.fill(
+                        Path(ellipseIn: CGRect(x: scrCx - 5.5 * u, y: scrCy - 4.0 * u, width: 11.0 * u, height: 8.0 * u)),
+                        with: .radialGradient(
+                            Gradient(colors: [Color(red: 0.30, green: 0.92, blue: 0.64).opacity(0.24), .clear]),
+                            center: CGPoint(x: scrCx, y: scrCy),
+                            startRadius: 0.5 * u,
+                            endRadius: 5.5 * u
+                        )
+                    )
+                    var check = Path()
+                    check.move(to: CGPoint(x: scrCx - 2.9 * u, y: scrCy + 0.15 * u))
+                    check.addLine(to: CGPoint(x: scrCx - 0.8 * u, y: scrCy + 2.2 * u))
+                    check.addLine(to: CGPoint(x: scrCx + 3.1 * u, y: scrCy - 2.0 * u))
+                    scrCtx.stroke(
+                        check,
+                        with: .color(Color(red: 0.34, green: 0.94, blue: 0.66)),
+                        style: StrokeStyle(lineWidth: max(1.15, 1.55 * u), lineCap: .round, lineJoin: .round)
+                    )
+
+                    // Restrained champagne-gold diagonal specular shimmer sweep across glass
+                    let shimmerCycle: Double = 8.5
+                    let periodicPhase = (t.truncatingRemainder(dividingBy: shimmerCycle) + shimmerCycle).truncatingRemainder(dividingBy: shimmerCycle)
+                    let shimmerProgress: Double?
+                    if doneAge >= 0 && doneAge < 1.15 {
+                        shimmerProgress = doneAge / 1.15
+                    } else if periodicPhase < 1.05 {
+                        shimmerProgress = periodicPhase / 1.05
+                    } else {
+                        shimmerProgress = nil
+                    }
+                    if let sp = shimmerProgress {
+                        let eased = Self.smoothstep(sp)
+                        let bandCenterX = (screenRect.minX - screenRect.width * 0.45) + CGFloat(eased) * (screenRect.width * 1.9)
+                        let bandW = screenRect.width * 0.36
+                        var sheen = Path()
+                        sheen.move(to: CGPoint(x: bandCenterX - bandW * 0.5 + 2.8 * u, y: screenRect.minY))
+                        sheen.addLine(to: CGPoint(x: bandCenterX + bandW * 0.5 + 2.8 * u, y: screenRect.minY))
+                        sheen.addLine(to: CGPoint(x: bandCenterX + bandW * 0.5 - 2.8 * u, y: screenRect.maxY))
+                        sheen.addLine(to: CGPoint(x: bandCenterX - bandW * 0.5 - 2.8 * u, y: screenRect.maxY))
+                        sheen.closeSubpath()
+                        let sheenAlpha = 0.42 * sin(sp * .pi)
+                        scrCtx.fill(
+                            sheen,
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    .clear,
+                                    Color(red: 1.0, green: 0.97, blue: 0.86).opacity(sheenAlpha),
+                                    .clear
+                                ]),
+                                startPoint: CGPoint(x: bandCenterX - bandW * 0.6, y: screenRect.minY),
+                                endPoint: CGPoint(x: bandCenterX + bandW * 0.6, y: screenRect.maxY)
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Iconic tiny MacBook Pro camera notch at top-center of display
+            let notchW = 3.2 * u
+            let notchH = 1.05 * u
+            let notchRect = CGRect(x: laptopCenter.x - notchW * 0.5, y: screenRect.minY - 0.1 * u, width: notchW, height: notchH)
+            let notchPath = Path(roundedRect: notchRect, cornerRadii: RectangleCornerRadii(
+                topLeading: 0,
+                bottomLeading: 0.5 * u,
+                bottomTrailing: 0.5 * u,
+                topTrailing: 0
+            ))
+            macCtx.fill(notchPath, with: .color(Color(white: 0.08)))
+
+            // 3. Unibody Aluminum Keyboard Deck / Base
+            let deckRect = CGRect(x: laptopCenter.x - deckW * 0.5, y: deckTopY, width: deckW, height: deckH)
+            let deckPath = Path(roundedRect: deckRect, cornerRadii: RectangleCornerRadii(
+                topLeading: 0.35 * u,
+                bottomLeading: 1.35 * u,
+                bottomTrailing: 1.35 * u,
+                topTrailing: 0.35 * u
+            ))
+            let deckLeft: Color = (mood == .idle)
+                ? Color(white: 0.78).opacity(idleDim + 0.05)
+                : Color.white
+            let deckRight: Color = (mood == .idle)
+                ? Color(white: 0.58).opacity(idleDim)
+                : Color(red: 0.84, green: 0.86, blue: 0.90)
+            macCtx.fill(
+                deckPath,
+                with: .linearGradient(
+                    Gradient(colors: [deckLeft, deckRight]),
+                    startPoint: CGPoint(x: deckRect.minX, y: deckRect.minY),
+                    endPoint: CGPoint(x: deckRect.maxX, y: deckRect.maxY)
+                )
+            )
+
+            // Crisp dark hinge seam separating screen and deck
+            var hingeSeam = Path()
+            hingeSeam.move(to: CGPoint(x: lidRect.minX + 0.4 * u, y: deckTopY))
+            hingeSeam.addLine(to: CGPoint(x: lidRect.maxX - 0.4 * u, y: deckTopY))
+            macCtx.stroke(
+                hingeSeam,
+                with: .color(Color.black.opacity(mood == .idle ? 0.20 : 0.32)),
+                style: StrokeStyle(lineWidth: max(0.55, 0.72 * u))
+            )
+
+            // Iconic centered thumb-notch recess on front lip of MacBook deck
+            let thumbW = 4.4 * u
+            let thumbH = 0.92 * u
+            let thumbRect = CGRect(x: laptopCenter.x - thumbW * 0.5, y: deckTopY, width: thumbW, height: thumbH)
+            let thumbPath = Path(roundedRect: thumbRect, cornerRadii: RectangleCornerRadii(
+                topLeading: 0,
+                bottomLeading: 0.55 * u,
+                bottomTrailing: 0.55 * u,
+                topTrailing: 0
+            ))
+            let thumbColor: Color = switch mood {
+            case .idle: Color(white: 0.24).opacity(0.75)
+            case .working: Color(red: 0.96, green: 0.76, blue: 0.38).opacity(0.92)
+            case .attention: Color(red: 0.98, green: 0.40, blue: 0.42).opacity(0.95)
+            case .done: Color(red: 0.30, green: 0.90, blue: 0.62).opacity(0.95)
+            }
+            macCtx.fill(thumbPath, with: .color(thumbColor))
         }
 
-        // Restrained live 120Hz mood cues layered gracefully around the hand-drawn dome lid
-        let lidTopY = cupCenter.y - drawSide * 0.34
+        // State-specific minimalist accents above the MacBook lid
         switch mood {
         case .idle:
             break
 
         case .working:
-            // 2 silky rising white steam wisps on upper-left of dome lid (balancing the tilted straw on right)
-            for idx in 0..<2 {
-                let offset = CGFloat(idx == 0 ? -5.8 : -2.2) * u
-                let phase = t * 2.5 + Double(idx) * 1.35
-                let rawRise = (t * 0.50 + Double(idx) * 0.45).truncatingRemainder(dividingBy: 1.0)
+            // Delicate warm upward glow rays / rising compute sparks (true 0 -> peak -> 0 smooth fade)
+            for idx in 0..<3 {
+                let offset = CGFloat(idx - 1) * 4.4 * u
+                let phase = t * 2.3 + Double(idx) * 1.15
+                let rawRise = (t * 0.50 + Double(idx) * 0.333).truncatingRemainder(dividingBy: 1.0)
                 let rise = rawRise < 0 ? rawRise + 1.0 : rawRise
-                let sx = cupCenter.x + offset
-                let y0 = lidTopY + 1.6 * u - CGFloat(rise) * 2.0 * u
-                let curlH = (5.0 + CGFloat(idx == 1 ? 1.4 : 0)) * u * CGFloat(0.78 + 0.22 * sin(rise * .pi))
-                let y1 = y0 - curlH
-                var steam = Path()
-                steam.move(to: CGPoint(x: sx, y: y0))
-                steam.addCurve(
-                    to: CGPoint(x: sx + CGFloat(sin(phase)) * 1.15 * u, y: y1),
-                    control1: CGPoint(x: sx - 1.3 * u, y: y0 - curlH * 0.36),
-                    control2: CGPoint(x: sx + 1.3 * u, y: y0 - curlH * 0.72)
-                )
+                let sx = laptopCenter.x + offset + CGFloat(sin(phase)) * 0.7 * u
+                let sy = lidTopY - 1.4 * u - CGFloat(rise) * 4.8 * u
                 let bell = pow(sin(rise * .pi), 1.35)
-                let alpha = bell * (0.54 + 0.28 * (0.5 + 0.5 * sin(phase)))
-                if alpha > 0.015 {
-                    ctx.stroke(
-                        steam,
-                        with: .color(Color(red: 1.0, green: 0.96, blue: 0.92).opacity(alpha)),
-                        style: StrokeStyle(lineWidth: max(0.85, 1.12 * u), lineCap: .round)
+                let alpha = bell * 0.78
+                if alpha > 0.02 {
+                    let barH = (2.1 + (idx == 1 ? 0.9 : 0)) * u
+                    let barW = max(0.9, 1.15 * u)
+                    let rect = CGRect(x: sx - barW * 0.5, y: sy - barH * 0.5, width: barW, height: barH)
+                    ctx.fill(
+                        Path(roundedRect: rect, cornerRadius: barW * 0.5),
+                        with: .color(Color(red: 1.0, green: 0.88, blue: 0.62).opacity(alpha))
                     )
                 }
             }
 
         case .attention:
-            // Apple-style heartbeat coral red notification dot with expanding radar pulse ring at upper-right
-            let dotCenter = CGPoint(x: cupCenter.x + drawSide * 0.36, y: cupCenter.y - drawSide * 0.32)
+            // Apple-style heartbeat coral dot with soft expanding radar ring at top-right lid corner
+            let dotCenter = CGPoint(x: laptopCenter.x + lidW * 0.49, y: lidTopY - 0.9 * u)
             let beatCycle = (t.truncatingRemainder(dividingBy: 1.65) + 1.65).truncatingRemainder(dividingBy: 1.65) / 1.65
             let pulseBump: Double = beatCycle < 0.22
                 ? sin((beatCycle / 0.22) * .pi) * 0.16
                 : (beatCycle >= 0.28 && beatCycle < 0.48 ? sin(((beatCycle - 0.28) / 0.20) * .pi) * 0.10 : 0)
-            let dotR = 2.6 * u * CGFloat(1.0 + pulseBump)
+            let dotR = 2.45 * u * CGFloat(1.0 + pulseBump)
 
             let ringR = dotR * CGFloat(1.0 + beatCycle * 2.15)
-            let ringAlpha = pow(max(0, 1.0 - beatCycle), 1.85) * 0.50
+            let ringAlpha = pow(max(0, 1.0 - beatCycle), 1.85) * 0.46
             if ringAlpha > 0.02 {
                 ctx.stroke(
                     Path(ellipseIn: CGRect(x: dotCenter.x - ringR, y: dotCenter.y - ringR, width: ringR * 2, height: ringR * 2)),
-                    with: .color(Color(red: 1.0, green: 0.38, blue: 0.42).opacity(ringAlpha)),
-                    style: StrokeStyle(lineWidth: max(0.75, 1.0 * u))
+                    with: .color(Color(red: 1.0, green: 0.36, blue: 0.38).opacity(ringAlpha)),
+                    style: StrokeStyle(lineWidth: max(0.75, 0.98 * u))
                 )
             }
 
             ctx.fill(
-                Path(ellipseIn: CGRect(x: dotCenter.x - dotR * 1.9, y: dotCenter.y - dotR * 1.9, width: dotR * 3.8, height: dotR * 3.8)),
-                with: .color(Color(red: 1.0, green: 0.36, blue: 0.40).opacity(0.28))
+                Path(ellipseIn: CGRect(x: dotCenter.x - dotR * 1.85, y: dotCenter.y - dotR * 1.85, width: dotR * 3.7, height: dotR * 3.7)),
+                with: .color(Color(red: 1.0, green: 0.34, blue: 0.36).opacity(0.24))
             )
             ctx.fill(
                 Path(ellipseIn: CGRect(x: dotCenter.x - dotR, y: dotCenter.y - dotR, width: dotR * 2, height: dotR * 2)),
-                with: .color(Color(red: 1.0, green: 0.38, blue: 0.42))
+                with: .color(Color(red: 1.0, green: 0.36, blue: 0.38))
             )
 
         case .done:
-            // Completion burst shimmer + 3 delicate twinkling golden & mint 4-point star sparkles
-            let entryGlow: Double = (doneAge >= 0 && doneAge < 1.15) ? sin((doneAge / 1.15) * .pi) * 0.24 : 0
-            if entryGlow > 0.01 {
-                let haloR = drawSide * 0.56
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: cupCenter.x - haloR, y: cupCenter.y - haloR, width: haloR * 2, height: haloR * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [Color(red: 0.58, green: 0.98, blue: 0.78).opacity(entryGlow), .clear]),
-                        center: cupCenter,
-                        startRadius: drawSide * 0.1,
-                        endRadius: haloR
-                    )
-                )
-            }
-            drawMiniStar(ctx: &ctx, center: CGPoint(x: cupCenter.x + drawSide * 0.38, y: cupCenter.y - drawSide * 0.24), radius: 2.7 * u, color: Color(red: 1.0, green: 0.86, blue: 0.48), t: t * 1.05)
-            drawMiniStar(ctx: &ctx, center: CGPoint(x: cupCenter.x - drawSide * 0.39, y: cupCenter.y + drawSide * 0.12), radius: 2.3 * u, color: Color(red: 1.0, green: 0.88, blue: 0.56), t: t * 1.05 + 1.1)
-            drawMiniStar(ctx: &ctx, center: CGPoint(x: cupCenter.x - drawSide * 0.32, y: cupCenter.y + drawSide * 0.30), radius: 1.9 * u, color: Color(red: 0.40, green: 0.94, blue: 0.70), t: t * 1.05 + 2.1)
+            // 2 crisp twinkling completion sparkles flanking the display corners
+            drawMiniStar(ctx: &ctx, center: CGPoint(x: laptopCenter.x - 10.6 * u, y: lidTopY - 2.4 * u), radius: 2.5 * u, color: Color(red: 1.0, green: 0.88, blue: 0.52), t: t * 1.05)
+            drawMiniStar(ctx: &ctx, center: CGPoint(x: laptopCenter.x + 10.8 * u, y: lidTopY - 3.6 * u), radius: 2.3 * u, color: Color(red: 0.32, green: 0.90, blue: 0.64), t: t * 1.05 + 1.4)
         }
     }
 
@@ -878,11 +903,11 @@ struct CompanionRendererView: View {
         var tiltRad: Double = 0
         let flipX: CGFloat = 1.0
 
-        if cameo.action == .teaSip && actions.tea.count >= 4 {
-            // Cozy 4-frame milk-tea sipping sequence:
-            // 0.00..0.24 Hold tea cup -> 0.24..0.44 Lift straw -> 0.44..0.72 Blissful sip (^ ^ + heart) -> 0.72..1.00 Happy V-sign + sparkles
+        if cameo.action == .coffeeSip && actions.dance.count >= 4 {
+            // Cozy 4-frame coffee-sipping sequence:
+            // 0.00..0.24 Hold steaming mug -> 0.24..0.44 Raise mug -> 0.44..0.72 Sip blissfully (^ ^) -> 0.72..1.00 Satisfied smile + sparkles
             let p = cameo.localProgress
-            let sipFrames = actions.tea
+            let sipFrames = actions.dance
             if p < 0.24 {
                 sprite = sipFrames[0]
                 if p > 0.18 {
@@ -916,12 +941,12 @@ struct CompanionRendererView: View {
                 sprite = sipFrames[3]
                 let glowP = min(1.0, (p - 0.72) / 0.28)
                 let happySettle = sin(glowP * .pi)
-                offsetY -= CGFloat(happySettle) * s * 0.014
+                offsetY -= CGFloat(happySettle) * s * 0.012
                 tiltRad = 0.018 * happySettle
             }
         } else if cameo.action == .thinking && actions.think.count >= 4 {
             // Thoughtful 4-frame eureka sequence:
-            // 0.00..0.26 Ponder -> 0.26..0.50 Sparkle think -> 0.50..0.78 Eureka lightbulb -> 0.78..1.00 Proud smile + sparkles
+            // 0.00..0.26 Ponder (3 thought dots) -> 0.26..0.50 Push up glasses -> 0.50..0.78 Eureka lightbulb -> 0.78..1.00 Confident smile + sparkles
             let p = cameo.localProgress
             let thinkFrames = actions.think
             if p < 0.26 {
@@ -962,11 +987,11 @@ struct CompanionRendererView: View {
                 offsetY -= CGFloat(nod) * s * 0.010
                 tiltRad = 0.014 * nod
             }
-        } else if cameo.action == .bugHunt && actions.bug.count >= 4 {
-            // Signature QA Detective Bug Hunt sequence:
-            // 0.00..0.24 Magnifying glass ready -> 0.24..0.52 Curious scan -> 0.52..0.78 Caught the cute bug! -> 0.78..1.00 Mint PASS checkmark ✓
+        } else if cameo.action == .pourOver && actions.pour.count >= 4 {
+            // Artisan pour-over brewing sequence:
+            // 0.00..0.24 Poised kettle & V60 -> 0.24..0.52 Pour thin stream -> 0.52..0.78 Blooming aroma (^ ^) -> 0.78..1.00 Proud steaming mug + sparkles
             let p = cameo.localProgress
-            let frames = actions.bug
+            let frames = actions.pour
             if p < 0.24 {
                 sprite = frames[0]
                 if p > 0.18 {
@@ -980,27 +1005,24 @@ struct CompanionRendererView: View {
                     nextSprite = frames[2]
                     blend = (p - 0.45) / 0.07
                 }
-                let scanSway = sin(t * 4.0)
-                offsetY -= CGFloat(abs(scanSway)) * s * 0.008
-                tiltRad = 0.018 * scanSway
+                let pourSway = sin(t * 4.2)
+                offsetY -= CGFloat(abs(pourSway)) * s * 0.008
+                tiltRad = 0.014 * pourSway
             } else if p < 0.78 {
                 sprite = frames[2]
                 if p > 0.71 {
                     nextSprite = frames[3]
                     blend = (p - 0.71) / 0.07
                 }
-                let spotP = min(1.0, (p - 0.52) / 0.26)
-                let pop = sin(min(1.0, spotP / 0.55) * .pi)
-                offsetY -= CGFloat(pop) * s * 0.020
-                scaleX = 1.0 - CGFloat(pop) * 0.014
-                scaleY = 1.0 + CGFloat(pop) * 0.020
-                tiltRad = -0.016 * pop
+                let bloomP = sin((p - 0.52) / 0.26 * .pi)
+                offsetY -= CGFloat(bloomP) * s * 0.011
+                tiltRad = -0.015 * bloomP
             } else {
                 sprite = frames[3]
-                let passP = min(1.0, (p - 0.78) / 0.22)
-                let cheer = sin(passP * .pi)
-                offsetY -= CGFloat(cheer) * s * 0.018
-                tiltRad = 0.018 * cheer
+                let proudP = min(1.0, (p - 0.78) / 0.22)
+                let pop = sin(proudP * .pi)
+                offsetY -= CGFloat(pop) * s * 0.016
+                tiltRad = 0.016 * pop
             }
         } else if cameo.action == .coding && actions.code.count >= 4 {
             // Focused MacBook coding sequence:

@@ -52,7 +52,7 @@ enum IslandMetrics {
         if coordinator.isMoreMenuOpen {
             let floatingBonus: CGFloat = coordinator.dockMode == .floating ? 27 : 0
             let axBonus: CGFloat = coordinator.isAccessibilityTrusted ? 0 : 27
-            return 248 + floatingBonus + axBonus
+            return 221 + floatingBonus + axBonus
         }
         if coordinator.isPlatformPickerOpen {
             return 196
@@ -356,21 +356,11 @@ struct DynamicIslandView: View {
     }
 
     private func compactStatusLabel(for mood: IslandMood) -> String {
-        switch coordinator.displayMode {
-        case .portrait:
-            switch mood {
-            case .idle: return "打盹"
-            case .working: return "干活"
-            case .attention: return "等你"
-            case .done: return "完工"
-            }
-        case .teaCup:
-            switch mood {
-            case .idle: return "静置"
-            case .working: return "泡茶"
-            case .attention: return "停泡"
-            case .done: return "满杯"
-            }
+        switch mood {
+        case .idle: return "待机"
+        case .working: return "运行"
+        case .attention: return "暂停"
+        case .done: return "完工"
         }
     }
 
@@ -397,9 +387,8 @@ struct DynamicIslandView: View {
                     CompanionRendererView(
                         theme: coordinator.theme,
                         mood: mood,
-                        size: coordinator.displayMode == .portrait ? 23 : 22,
-                        displayMode: coordinator.displayMode,
-                        stageWidth: coordinator.displayMode == .portrait ? 23 : 22,
+                        size: 22,
+                        stageWidth: 22,
                         isCompactStage: true,
                         allowExcursionHandoff: false,
                         pokeNonce: coordinator.pokeNonce,
@@ -420,7 +409,6 @@ struct DynamicIslandView: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .contentTransition(.opacity)
                         .animation(.easeInOut(duration: 0.22), value: mood)
-                        .animation(.easeInOut(duration: 0.22), value: coordinator.displayMode)
                 }
                 .frame(width: 83, height: 24)
                 .background(Color.white.opacity(0.075), in: Capsule())
@@ -478,9 +466,8 @@ struct DynamicIslandView: View {
                     CompanionRendererView(
                         theme: coordinator.theme,
                         mood: mood,
-                        size: coordinator.displayMode == .portrait ? 23 : 22,
-                        displayMode: coordinator.displayMode,
-                        stageWidth: coordinator.displayMode == .portrait ? 23 : 22,
+                        size: 22,
+                        stageWidth: 22,
                         isCompactStage: true,
                         allowExcursionHandoff: false,
                         pokeNonce: coordinator.pokeNonce,
@@ -501,7 +488,6 @@ struct DynamicIslandView: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .contentTransition(.opacity)
                         .animation(.easeInOut(duration: 0.22), value: mood)
-                        .animation(.easeInOut(duration: 0.22), value: coordinator.displayMode)
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 24)
@@ -730,8 +716,7 @@ struct DynamicIslandView: View {
                     CompanionRendererView(
                         theme: coordinator.theme,
                         mood: mood,
-                        size: coordinator.displayMode == .portrait ? 46 : 44,
-                        displayMode: coordinator.displayMode,
+                        size: 44,
                         pokeNonce: coordinator.pokeNonce,
                         sharedLastPokeTime: coordinator.lastPokeTimestamp,
                         sharedLastMoodCameoTime: coordinator.lastMoodCameoTimestamp,
@@ -748,11 +733,7 @@ struct DynamicIslandView: View {
             }
             .buttonStyle(TactileScaleButtonStyle(pressedScale: 0.91))
             .onHover { isHeroCoffeeHovered = $0 }
-            .help(
-                coordinator.displayMode == .portrait
-                    ? "点一下小才，切换 7 套专属手绘小动作（可在右上角 ··· 切低调奶茶模式）"
-                    : "点一下奶茶杯，召唤小才彩蛋（可在右上角 ··· 切高调人像模式）"
-            )
+            .help("点一下笔记本，召唤小才彩蛋")
 
             VStack(alignment: .leading, spacing: 3.5) {
                 Text(
@@ -760,8 +741,7 @@ struct DynamicIslandView: View {
                         mood: mood,
                         red: coordinator.redCount,
                         yellow: coordinator.yellowCount,
-                        green: coordinator.greenCount,
-                        displayMode: coordinator.displayMode
+                        green: coordinator.greenCount
                     )
                 )
                 .font(.system(size: 13.5, weight: .semibold, design: .rounded))
@@ -781,8 +761,7 @@ struct DynamicIslandView: View {
                                 mood: mood,
                                 red: coordinator.redCount,
                                 yellow: coordinator.yellowCount,
-                                green: coordinator.greenCount,
-                                displayMode: coordinator.displayMode
+                                green: coordinator.greenCount
                             )
                         )
                         .font(.system(size: 11, weight: .regular))
@@ -895,17 +874,6 @@ struct DynamicIslandView: View {
                 .fill(Color.white.opacity(0.08))
                 .frame(height: 0.5)
                 .padding(.vertical, 3)
-
-            moreMenuActionRow(
-                icon: coordinator.displayMode == .portrait ? "person.crop.circle.fill" : "cup.and.saucer.fill",
-                title: "显示形象",
-                detail: coordinator.displayMode.label,
-                detailTint: coordinator.theme.chipAccent
-            ) {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.86)) {
-                    coordinator.toggleDisplayMode()
-                }
-            }
 
             moreMenuActionRow(icon: dockIconName, title: "显示位置", detail: coordinator.dockMode.label) {
                 onCycleDockMode()

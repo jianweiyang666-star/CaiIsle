@@ -63,7 +63,6 @@ public final class MonitorCoordinator: ObservableObject {
     @Published public var displayMaxRefreshRate: Int = 60
     @Published public private(set) var isPowerSavingDisplay: Bool = false
     @Published public var theme: IslandTheme = .caiyu
-    @Published public var displayMode: CompanionDisplayMode = .portrait
     @Published public var hoverToExpand: Bool = true
     @Published public var autoReadGreen: Bool = true
     @Published public private(set) var disabledApps: Set<AIApp> = []
@@ -123,7 +122,7 @@ public final class MonitorCoordinator: ObservableObject {
         }
     }
 
-    private let pollQueue = DispatchQueue(label: "com.caiyu.caiisle.poll", qos: .utility)
+    private let pollQueue = DispatchQueue(label: "com.ainotchisland.poll", qos: .utility)
     private var pollTimer: DispatchSourceTimer?
     private var activityToken: NSObjectProtocol?
     private var isPolling = false
@@ -141,7 +140,6 @@ public final class MonitorCoordinator: ObservableObject {
     private var powerStateObserver: NSObjectProtocol? = nil
 
     private static let themeDefaultsKey = "CaiIsle.Theme"
-    private static let displayModeDefaultsKey = "CaiIsle.DisplayMode"
     private static let hoverExpandDefaultsKey = "CaiIsle.HoverExpand"
     private static let autoReadGreenDefaultsKey = "CaiIsle.AutoReadGreen"
     private static let disabledAppsDefaultsKey = "CaiIsle.DisabledApps"
@@ -185,12 +183,6 @@ public final class MonitorCoordinator: ObservableObject {
         self.isClaudeHookInstalled = hookManager.isInstalled()
 
         self.theme = .caiyu
-        if let rawMode = UserDefaults.standard.string(forKey: Self.displayModeDefaultsKey),
-           let savedMode = CompanionDisplayMode(rawValue: rawMode) {
-            self.displayMode = savedMode
-        } else {
-            self.displayMode = .portrait
-        }
         if UserDefaults.standard.object(forKey: Self.hoverExpandDefaultsKey) != nil {
             self.hoverToExpand = UserDefaults.standard.bool(forKey: Self.hoverExpandDefaultsKey)
         }
@@ -206,6 +198,79 @@ public final class MonitorCoordinator: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: Self.remotePushConfigDefaultsKey),
            let decoded = try? JSONDecoder().decode(RemotePushConfig.self, from: data) {
             self.pushConfig = decoded
+        }
+
+        self.hookManager.ensureReporterScriptUpToDate()
+        self.hardwareBridge.onBoardAction = { [weak self] action in
+            self?.handleESP32BoardAction(action)
+        }
+    }
+
+    private func resolveTaskForBoardAction(_ action: ESP32BoardAction, preferRed: Bool) -> TaskItem? {
+        let all = effectiveTasks
+        if !action.taskKey.isEmpty, let exact = all.first(where: { $0.uniqueKey == action.taskKey }) {
+            return exact
+        }
+        if !action.taskTitle.isEmpty,
+           let byTitle = all.first(where: { $0.title == action.taskTitle || $0.title.hasPrefix(action.taskTitle) }) {
+            return byTitle
+        }
+        if preferRed, let firstRed = all.first(where: { $0.state == .red }) {
+            return firstRed
+        }
+        if !action.taskApp.isEmpty {
+            let lower = action.taskApp.lowercased()
+            if let byApp = all.first(where: {
+                $0.app.shortTag.lowercased() == lower || $0.app.displayName.lowercased().contains(lower)
+            }) {
+                return byApp
+            }
+        }
+        return all.first
+    }
+
+    public func handleESP32BoardAction(_ action: ESP32BoardAction) {
+        switch action.kind {
+        case "approveTask":
+            let target = resolveTaskForBoardAction(action, preferRed: true)
+            TaskRemoteActionExecutor.execute(
+                decision: .approve,
+                task: target,
+                fallbackAppName: action.taskApp,
+                fallbackTaskKey: action.taskKey
+            ) { [weak self] _ in
+                self?.refreshNow()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    self?.refreshNow()
+                }
+            }
+        case "denyTask":
+            let target = resolveTaskForBoardAction(action, preferRed: true)
+            TaskRemoteActionExecutor.execute(
+                decision: .deny,
+                task: target,
+                fallbackAppName: action.taskApp,
+                fallbackTaskKey: action.taskKey
+            ) { [weak self] _ in
+                self?.refreshNow()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    self?.refreshNow()
+                }
+            }
+        case "jumpTask":
+            let target = resolveTaskForBoardAction(action, preferRed: false)
+            TaskRemoteActionExecutor.execute(
+                decision: .jump,
+                task: target,
+                fallbackAppName: action.taskApp,
+                fallbackTaskKey: action.taskKey
+            )
+        case "markAllGreenRead":
+            markAllGreenRead()
+        case "refresh":
+            refreshNow()
+        default:
+            break
         }
     }
 
@@ -225,10 +290,6 @@ public final class MonitorCoordinator: ObservableObject {
 
     public func setPreviewUsageSnapshot(_ snapshot: UsageSnapshot) {
         usageSnapshot = snapshot
-    }
-
-    public func setPreviewPushConfig(_ config: RemotePushConfig) {
-        pushConfig = config
     }
 
     public func clearPushTestStatus() {
@@ -439,15 +500,6 @@ public final class MonitorCoordinator: ObservableObject {
         UserDefaults.standard.set(newTheme.rawValue, forKey: Self.themeDefaultsKey)
     }
 
-    public func setDisplayMode(_ newMode: CompanionDisplayMode) {
-        displayMode = newMode
-        UserDefaults.standard.set(newMode.rawValue, forKey: Self.displayModeDefaultsKey)
-    }
-
-    public func toggleDisplayMode() {
-        setDisplayMode(displayMode == .portrait ? .teaCup : .portrait)
-    }
-
     public func setHoverToExpand(_ enabled: Bool) {
         hoverToExpand = enabled
         UserDefaults.standard.set(enabled, forKey: Self.hoverExpandDefaultsKey)
@@ -561,11 +613,35 @@ public final class MonitorCoordinator: ObservableObject {
         let appLabel = priorityTask.map { Self.shortHardwareAppName($0.app) } ?? ""
         let snap = usageSnapshot
         let totalTok = max(0, snap.todayTotalTokens)
-        let usageApps: [ESP32UsageAppItem] = snap.byApp.prefix(4).map { item in
+        let usageApps: [ESP32UsageAppItem] = snap.byApp.prefix(5).map { item in
             let pct = totalTok > 0
                 ? max(1, min(100, Int(round(Double(item.todayTokens) / Double(totalTok) * 100.0))))
                 : 0
-            return ESP32UsageAppItem(id: item.app.rawValue, tokens: item.todayTokens, pct: pct)
+            return ESP32UsageAppItem(
+                id: item.app.rawValue,
+                label: item.app.shortTag,
+                tokens: item.todayTokens,
+                pct: pct,
+                costUSD: item.todayCostUSD
+            )
+        }
+        let sortedTasks = currentTasks.sorted { lhs, rhs in
+            if lhs.state.priority != rhs.state.priority {
+                return lhs.state.priority < rhs.state.priority
+            }
+            return lhs.updatedAt > rhs.updatedAt
+        }
+        let topTasks: [ESP32TaskSummaryItem] = sortedTasks.prefix(3).map { task in
+            let ctxPct = snap.contextByTaskKey[task.uniqueKey]?.percent ?? 0
+            return ESP32TaskSummaryItem(
+                key: task.uniqueKey,
+                app: task.app.shortTag,
+                state: task.state.rawValue,
+                title: task.title,
+                subtitle: task.subtitle,
+                contextPercent: ctxPct,
+                canApprove: task.state == .red
+            )
         }
         let payload = ESP32HardwarePayload(
             skin: "silverCoffee",
@@ -579,10 +655,14 @@ public final class MonitorCoordinator: ObservableObject {
             activeApp: appLabel,
             poke: pokeNonce,
             todayTokens: totalTok,
+            todayInputTokens: max(0, snap.todayInputTokens),
+            todayOutputTokens: max(0, snap.todayOutputTokens),
+            todayCacheTokens: max(0, snap.todayCacheTokens),
             todayCostCents: max(0, Int(round(snap.todayEstimatedCostUSD * 100.0))),
             dailyBudget: max(0, dailyTokenBudget),
             codex5hPct: snap.codexRateLimits?.primaryUsedPercent,
-            usageApps: usageApps
+            usageApps: usageApps,
+            topTasks: topTasks
         )
         hardwareBridge.sync(payload: payload, force: force)
     }
@@ -621,9 +701,9 @@ public final class MonitorCoordinator: ObservableObject {
     }
 
     /// Smart adaptive VSync interval tuned for silky visuals AND ultra-low idle/active CPU:
-    /// - Idle (when not in active click mini-theater): calm 20 FPS (0.050s) for slow breathing
-    /// - Compact 23pt notch capsule (active): crisp 30 FPS (0.033s) — 4x less GPU/CPU than 120Hz with zero judder
-    /// - Expanded hero / click mini-theater: smooth 60 FPS (0.0165s) across 60Hz/120Hz/240Hz displays
+    /// - Idle (when not in active click-summon cameo): calm 20 FPS (0.050s)
+    /// - Compact 22pt notch capsule (active): crisp 30 FPS (0.033s) — 4x less GPU/CPU than 120Hz with zero judder
+    /// - Expanded hero / click cameo: smooth 60 FPS (0.0165s) across 60Hz/120Hz/240Hz displays
     public func animationTimelineInterval(for mood: IslandMood, isCompact: Bool = false) -> TimeInterval? {
         let maxHz = max(60, displayMaxRefreshRate)
         if mood == .idle && !isPokeCameoActive {
@@ -1174,7 +1254,7 @@ public final class MonitorCoordinator: ObservableObject {
                     uniqueKey: "preview:agy-1",
                     app: .antigravity,
                     conversationId: "preview-agy-1",
-                    title: "才屿 32 帧手绘动效验收与回归测试",
+                    title: "才屿动效优化与编译打包",
                     subtitle: "正在思考与执行",
                     state: .yellow,
                     stateTimestamp: now.timeIntervalSince1970,
@@ -1235,7 +1315,7 @@ public final class MonitorCoordinator: ObservableObject {
                     uniqueKey: "preview:agy-3",
                     app: .antigravity,
                     conversationId: "preview-agy-3",
-                    title: "才屿 7 套专属手绘彩蛋动效上线",
+                    title: "才屿 16 帧专属手绘动效上线",
                     subtitle: "已完成，待查看",
                     state: .green,
                     stateTimestamp: now.timeIntervalSince1970,
