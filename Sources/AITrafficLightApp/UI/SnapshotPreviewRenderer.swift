@@ -31,6 +31,14 @@ enum SnapshotPreviewRenderer {
             view: expandedIslandPreview(mood: .done, isNotch: false, forceEasterEgg: false),
             to: outputDir.appendingPathComponent("06_expanded_macbook_done.png")
         )
+        try savePNG(
+            view: expandedIslandPreview(mood: .working, isNotch: true, forceEasterEgg: true, pokeCount: 3),
+            to: outputDir.appendingPathComponent("07_expanded_caiyu_summoned.png")
+        )
+        try savePNG(
+            view: caiyuAllActionsShowcaseView,
+            to: outputDir.appendingPathComponent("08_caiyu_7_actions.png")
+        )
     }
 
     private static var logoStatesMatrixView: some View {
@@ -81,10 +89,10 @@ enum SnapshotPreviewRenderer {
 
     private static var caiyuEasterEggMatrixView: some View {
         let moods: [(IslandMood, String)] = [
-            (.idle, "空闲彩蛋 · 打盹惊醒"),
-            (.working, "进行中彩蛋 · 亲手手冲"),
-            (.attention, "待处理彩蛋 · 推镜亮灯"),
-            (.done, "已完成彩蛋 · 慢品美式")
+            (.idle, "待机彩蛋 · 打盹惊醒"),
+            (.working, "运行彩蛋 · 丝滑发版"),
+            (.attention, "暂停彩蛋 · 托腮亮灯"),
+            (.done, "完工彩蛋 · 慢品咖啡")
         ]
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
@@ -124,9 +132,9 @@ enum SnapshotPreviewRenderer {
 
     private static var caiyuAllActionsShowcaseView: some View {
         let actions: [(Int, String)] = [
-            (1, "慢品美式"),
-            (2, "推镜亮灯"),
-            (3, "亲手手冲"),
+            (1, "慢品咖啡"),
+            (2, "托腮亮灯"),
+            (3, "丝滑发版"),
             (4, "专注敲码"),
             (5, "耳机听歌"),
             (6, "伸大懒腰"),
@@ -180,7 +188,8 @@ enum SnapshotPreviewRenderer {
             ("待机 · 极简息屏 Mac 笔记本（零干扰）", .idle, false, 1.4),
             ("运行 · 暖琥珀亮屏代码条 Mac 笔记本", .working, false, 1.4),
             ("暂停 · 微颤暂停屏 + 珊瑚红提示点", .attention, false, 0.16),
-            ("完工 · 翠绿对勾流光 + 柔金星芒", .done, false, 1.4)
+            ("完工 · 翠绿对勾流光 + 柔金星芒", .done, false, 1.4),
+            ("彩蛋 · 小才在刘海左框原位露脸客串", .working, true, 1.25)
         ]
 
         return VStack(alignment: .leading, spacing: 14) {
